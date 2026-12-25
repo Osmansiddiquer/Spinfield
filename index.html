@@ -1,11 +1,9 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0b0d10"><title>Spinfield — Beyblade X simulator</title>
-<link rel="stylesheet" href="./style.css"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23c0ff38' d='M5 24 30 4 48 5 25 20 48 20 20 45 2 45 26 27 3 27Z'/%3E%3C/svg%3E"></head>
+<link rel="stylesheet" href="./style.css?player=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23c0ff38' d='M5 24 30 4 48 5 25 20 48 20 20 45 2 45 26 27 3 27Z'/%3E%3C/svg%3E"></head>
 <body class="player">
-<header><div class="brand"><svg viewBox="0 0 54 40" class="logo"><path d="M3 19 22 2H53L44 10H25L22 13H43L21 37H0L9 29H20L27 22H3Z"/><path d="M30 37 48 17H54L36 37Z"/></svg>SPINFIELD</div><span class="segments" id="playMode" role="group" aria-label="Simulator mode">
-<button aria-pressed="true" class="chosen" title="Play on a standard stadium">Player</button>
-<button aria-pressed="false" title="Customize the stadium, parts and physics">Lab</button></span><div class="spacer"></div>
+<header><div class="brand"><svg viewBox="0 0 54 40" class="logo"><path d="M3 19 22 2H53L44 10H25L22 13H43L21 37H0L9 29H20L27 22H3Z"/><path d="M30 37 48 17H54L36 37Z"/></svg>SPINFIELD</div>
 <div class="stadium-select">
 <svg viewBox="0 0 24 24"><ellipse cx="12" cy="9" rx="10" ry="5"/><path d="M2 9l2 7q8 6 16 0l2-7"/><ellipse cx="12" cy="9" rx="5" ry="2"/></svg>
 <select id="stadia" aria-label="Stadium">
@@ -13,12 +11,6 @@
 <option value="bx46">Infinity Stadium</option>
 </select>
 <svg viewBox="0 0 24 24" class="chev"><path d="m6 9 6 6 6-6"/></svg></div>
-<div class="spacer"></div>
-<div id="gripbox" title="Switch grip to rerun this release with the same blade angles"><span>Rail grip</span><div class="segments" id="grip" aria-label="Rail grip"><button class="chosen" aria-pressed="true">Stock</button><button aria-pressed="false">High</button><button aria-pressed="false">Max</button></div></div>
-<button id="guideOpen" title="Beginner’s guide and tested matchups">Guide</button>
-<button id="batchOpen" title="Test sizes and slopes with random or fixed releases">Batch test</button>
-<select id="examples" aria-label="Example battles" title="Load a repeatable battle and replace current settings"><option value="" disabled selected>Examples</option><option value="rally">6× Spiral Rally</option><option value="clash">Infinite Dash</option><option value="grip">Rail grip test</option><option value="burst">Burst Finish</option><option value="dragonic">Dragonic Break</option></select>
-<button id="notes" aria-label="Model notes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/></svg><span>Model notes</span></button>
 <button class="square" id="soundButton" aria-label="Audio settings" title="Audio settings" popovertarget="soundPanel">
  <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M15.7 8.4a5.2 5.2 0 0 1 0 7.2M18.7 5.5a9.4 9.4 0 0 1 0 13"/><path class="muted" d="m16 9 6 6m0-6-6 6"/></svg>
 </button>
@@ -38,29 +30,13 @@
  <div class="songRow"><div><small id="musicStatus">Up next</small><strong id="song" aria-live="polite"></strong></div><button id="nextSong" title="Skip track" aria-label="Skip track"><svg viewBox="0 0 24 24"><path d="m5 5 11 7-11 7zM19 5v14"/></svg></button></div>
 </div>
 <button id="full" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5"/></svg></button></header>
-<section id="shape" aria-label="Stadium geometry">
- <label for="scale">Size <output id="sizeValue">1.00×</output>
- <input type="range" id="scale" min="1" max="6" value="1" step=".01" aria-label="Stadium size"></label>
- <label for="grade">Steepness <output id="gradeValue">1.00×</output>
- <input type="range" id="grade" min="0" max="2.5" value="1" step=".01" aria-label="Bowl steepness"></label>
- <label id="centerLabel" for="centerRadius" title="Move left for a smaller, steeper center. Percentage of the distance to the side rail.">Center radius <output id="centerValue">57.7%</output>
- <input type="range" id="centerRadius" min="5" max="80" value="57.7" step=".1" aria-label="Center radius"></label>
- <label for="bounce" title="Speed recovered normal to the bowl on landing. The original setting is 15%.">Bounce <output id="bounceValue">15%</output>
- <input type="range" id="bounce" min="0" max="85" value="15" step="1" aria-label="Floor bounce"></label>
- <label for="friction" title="Floor traction relative to each bit’s original coefficient. Rail grip is separate."><span id="frictionLabel">Friction</span> <output id="frictionValue">100%</output>
- <input type="range" id="friction" min="0" max="250" value="100" step="1" aria-label="Floor friction"></label>
- <div id="sectionView" title="Dots mark the edge of the gentler center. The dashed line shows the original profile at the selected steepness, or the stock bowl when the center is unchanged.">
- <svg viewBox="0 0 160 40" aria-hidden="true"><path id="reference"/><path id="profile"/><circle r="2.7"/><circle r="2.7"/></svg>
- <div><b id="centerMM"></b> center<span><b id="degrees"></b> rim angle</span><span id="rise"></span></div></div>
- <div id="shapeButtons"><div class="floorButtons"><button id="floorOpen">Edit floor</button><button id="stock" title="Restore the original shape, 15% bounce and 100% friction">Reset bowl</button></div><button id="compare"><svg viewBox="0 0 24 24"><path d="M3 3v17h18M8 15v-4m5 4V5m5 10V8"/></svg>Compare slopes</button></div>
-</section>
 <main>
 <section id="arena">
 <div id="clock"><span id="state">READY</span><time>00:00.00</time></div>
 <div id="viewport"><canvas id="scene" aria-label="3D Xtreme Stadium, drag to orbit and scroll to zoom"></canvas><div id="loading">Preparing stadium…</div></div>
 <div id="feedback" role="status"></div>
-<div id="dropLabel"></div><div id="hint">Drag a Bey to place it, its arrow to aim and its <b>◆</b> to tilt. 0° is up, 90° is right.</div><div id="caption"><span>BX-10</span> Xtreme Stadium</div>
-<div id="scrub" hidden><button id="loop" hidden aria-pressed="false" title="Repeat the dash exchange. Turn off to watch the whole battle."><svg viewBox="0 0 24 24"><path d="M4 10V8a3 3 0 0 1 3-3h12m-3-3 3 3-3 3M20 14v2a3 3 0 0 1-3 3H5m3 3-3-3 3-3"/></svg>Loop clashes</button><div id="track"><div id="hits"></div><input id="position" aria-label="Replay time" type="range" min="0" max="1000" value="0" step="any"></div><button id="data" title="Export measurements as CSV">CSV <svg viewBox="0 0 24 24"><path d="M12 2v13L7 10m5 5 5-5M4 15v6h16v-6"/></svg></button></div>
+<div id="hint">Drag a Bey to place it, its arrow to aim and its <b>◆</b> to tilt. 0° is up, 90° is right.</div><div id="caption"><span>BX-10</span> Xtreme Stadium</div>
+<div id="scrub" hidden><div id="track"><input id="position" aria-label="Replay time" type="range" min="0" max="1000" value="0" step="any"></div></div>
 </section>
 <aside id="left"></aside><aside id="right"></aside>
 </main>
@@ -70,139 +46,10 @@
 <div class="tools cam"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg><div class="segments" id="cameras" aria-label="Camera"><button class="chosen">Orbit</button><button>Top</button><button>Follow</button></div><button id="trail" class="square" title="Toggle motion trails" aria-label="Motion trails" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12h10m-8 5h5M4 7h6"/><circle cx="17" cy="12" r="4"/></svg></button></div>
 </footer>
 <dialog><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
-<section id="floors" hidden>
- <h2>Floor editor</h2>
- <div id="floorContext"></div>
- <div class="floorTabs"><button id="editSurface">Edit floor</button><button id="seeTests">Test results</button></div>
- <div id="floorEdit">
-  <div class="floorLayout">
-   <div class="floorPreview">
-    <div class="fpHeading"><span>Top view</span><span id="floorSize"></span></div>
-    <canvas id="floorMap" width="640" height="524" role="img" aria-label="Live preview of floor shape and friction"></canvas>
-    <div id="mapKey"></div>
-    <div class="fpHeading"><span>Side view</span><span>Height exaggerated</span></div>
-    <svg viewBox="0 0 340 70" id="floorSide" role="img" aria-label="Cross section through the center of the bowl">
-     <path id="sideFill"/><path id="sideBase"/><path id="sideCut"/>
-    </svg>
-   </div>
-   <div class="floorSettings">
-    <h3>Floor shape</h3>
-    <div id="shapes" aria-label="Floor shape"></div>
-    <p id="shapeHint"></p>
-    <div id="cutControls" class="floorSlider">
-     <label for="cutDepth">Groove depth</label><output id="depthMM" for="cutDepth"></output>
-     <input type="range" id="cutDepth" min="0.25" max="4" step=".25" value="4">
-    </div>
-    <div class="matHead"><h3>Floor friction</h3><label><input type="checkbox" id="separate"> Smoother center</label></div>
-    <div class="floorSlider">
-     <label for="floorOuter" id="outerLabel">Entire floor</label><output id="outerPct" for="floorOuter"></output>
-     <input type="range" id="floorOuter" min="0" max="250" step="1">
-    </div>
-    <div id="zoneControls">
-     <div class="floorSlider">
-      <label for="inner">Center friction</label><output id="innerPct" for="inner"></output>
-      <input type="range" min="0" max="250" step="any" id="inner">
-     </div>
-     <div class="floorSlider">
-      <label for="insertSize">Smooth area radius</label><output id="insertPct" for="insertSize"></output>
-      <input type="range" min="10" max="100" value="80" step="1" id="insertSize">
-     </div>
-    </div>
-    <p id="materialNote"></p>
-   </div>
-  </div>
-  <div class="floorEnd"><button id="flatCut">Reset floor</button><span id="floorAction"></span><button id="cancelFloor">Cancel</button><button id="applyCut">Apply floor</button></div>
- </div>
- <div id="floorTests" hidden><div id="orbitResults"></div></div>
-</section>
- <section id="guide" hidden></section>
-<section id="batch" hidden>
- <h2>Batch test</h2>
- <p class="intro">Compare size and steepness with matched launches. Guide · Stadium tests shows the full sweep of all six parameters.</p>
- <div class="batchForm">
-  <div class="presetFields">
-   <label>Launch setup<select id="source"><option value="practice">15 plans · power by size</option><option value="random">Random Beys &amp; launches</option><option value="dash">Infinite Dash · Infinity</option><option value="current">Current launch</option></select></label>
-   <label>Variation<select id="variation"><option value="jitter">Aim, speed, tilt &amp; phase</option><option value="phase">Blade angles only</option></select></label>
-   <label>Rounds per pair<input type="number" min="1" max="2000" step="1" value="18" id="samples"></label>
-  </div>
-  <div class="rangeFields">
-   <span></span><span>From</span><span>To</span><span>Step</span>
-   <b>Size</b><input id="s0" aria-label="Minimum size" type="number" min="1" max="6" step=".01" value="1"><input id="s1" aria-label="Maximum size" type="number" min="1" max="6" step=".01" value="6"><input id="ds" aria-label="Size step" type="number" min=".01" max="5" step=".01" value="1">
-   <b>Steepness</b><input id="g0" aria-label="Minimum steepness" type="number" min="0" max="2.5" step=".01" value="0"><input id="g1" aria-label="Maximum steepness" type="number" min="0" max="2.5" step=".01" value="2.5"><input id="dg" aria-label="Steepness step" type="number" min=".01" max="2.5" step=".01" value=".5">
-  </div>
- </div>
- <div id="job"><button id="runBatch">Run batch</button><button id="halt" hidden>Stop</button><span id="estimate"></span></div>
- <progress id="jobbar" hidden></progress>
- <div id="sources"><select id="study" aria-label="Results"><option value="confirm">Finalists · 100 each</option><option value="screen">Grid · 8 each</option></select>
- <select id="rank" aria-label="Rank results"><option value="safe">Fewest self-Overs first</option><option value="all">Fewest self-exits first</option><option value="max" selected>Most clashes first</option><option value="four">Most rounds with 4+ clashes</option><option value="action">Clashes + other hard hits</option><option value="other">Most other hard hits</option><option value="repeat">Most repeat clashes</option></select>
- <button id="exportBatch">Export CSV</button></div>
- <div id="context"></div>
- <div id="leader"></div>
- <div id="gridScroll"><table id="ranking"><thead><tr><th>#</th><th>Size</th><th>Slope</th><th id="metric">Clashes</th><th>2+ rate</th><th>4+ clashes</th><th>Other hard</th><th>Self-Over</th><th>Self-Xtreme</th><th>Best</th><th></th></tr></thead><tbody></tbody></table></div>
- <div class="explain" id="interpretation"></div>
- <details><summary>How the test works</summary>
- <p>New batches track rounds with four or more Infinity clashes. Other hard counts hits outside those rail clashes where the normal impulse reaches 0.10 N·s. That corresponds to changing a 40 g Bey’s velocity by 2.5 m/s in the contact direction. This reporting threshold never changes motion. The combined ranking counts each clash once and adds the other hard impacts. On Xtreme there are no dual returns, so all hard hits are included. Older saved studies lack these columns.</p>
- <p>The safety rankings minimize the chosen no-contact exit rate, then maximize the average number of clashes across all rounds, including zeros. Self-Over and Self-Xtreme count only exits before any opposing top contact. The 2+ rate shows how often there were at least two clashes. Apply loads that setup. Best replays its highest-count trial.</p>
- <p>15 plans · power by size cycles through the 225 ordered pairs in Guide, rotating stock builds and starting blade angles. Spin and horizontal speed each vary across three levels. Medium goes from 7,000 RPM and 1.05 m/s at 1× to 10,400 and 2.15 at 3×, then 15,500 and 2.81 at 6×. Low and high shift by 1,400 RPM and 0.27 m/s within slider limits. All plans start at floor level. Use 225 rounds per setting for one pass. This power curve is an assumption for comparison. Current launch keeps your own power settings.</p>
- <p>Random Beys &amp; launches uses the current stadium and rail grip. Each block of nine rounds covers every ordered pair of Attack, Stamina and Balance once. Each player draws a stock build of that type, a position on their own half, 3,000–16,000 RPM, aim and lean directions, 0–30° tilt and horizontal and downward speeds across their full ranges. Each height is drawn from low (0–30 mm), full (0–1,830 mm) or automatic with equal probability. Apply loads the highest-clash draw for a fresh launch. Play reuses its exact blade angles. All tests hold center radius, bounce and friction fixed. The original Infinite Dash studies use 57.7%, 15% and 100% respectively. Sizes scale the initial positions with the bowl. Each pair receives the same sequence of starting blade orientations. For fixed Beys with variation enabled, each launcher also varies independently by up to 300 RPM, 2° of aim, 1° of tilt and 0.05 m/s of horizontal speed within the control limits. Auto height follows size. Manual height, downward speed and grip stay fixed. Changing the batch uses fresh trials. A zero observed exit rate cannot guarantee zero risk.</p>
- <p>The built-in search used the Infinite Dash release at 10,400 RPM per top with Max grip. It sampled a broad grid and nearby settings with blade angles varied, then tested selected candidates with launch variation using separate sets of starting angles. The finalists include standard size and slope for comparison.</p></details>
-</section>
-<section id="comparison" hidden>
- <h2>Compare slopes</h2><p id="trialConfig"></p>
- <p>Each row uses the same launch and starting blade angles. Choose a slope to replay that round.</p>
- <table><thead><tr><th>Steepness</th><th>Time</th><th>Dashes</th><th>Hits</th><th id="duals">Clashes</th><th>Finish</th></tr></thead><tbody id="scores"></tbody></table>
- <p id="progress" role="status"></p>
-</section>
-<div id="model">
-<h2>Model notes</h2>
-<label class="rule"><input id="own" type="checkbox"> Use one-point Own Finish for no-contact exits</label><p id="runInfo" hidden></p>
-<p>Spinfield simulates a single round between two right-spin combinations. Use <b>Edit Bey</b> to choose a stock model or combine a blade, ratchet and bit. The last pair you applied is saved in this browser. Examples and the bundled batch studies use the original stock pair. Choose Current launch for tests using your own builds. Adjust each launch, then press <b>Space</b> to launch, pause or resume. <b>R</b> resets for a fresh release. Replay repeats the same motion. Drag the stadium to orbit, scroll to zoom, or click a top portrait to inspect it.</p>
-<h3>Infinite Dash</h3>
-<p>Choose <b>Examples → Infinite Dash</b> to launch both tops at 10,400 RPM in the BX-46 with Max grip. The tops start on opposite sides, tilted 2° and moving outward at 2.15 m/s. Each has to catch the rail, clear its bend above 1.55 m/s and meet the other head-on near center. A fresh pair of opposing passes is required for each counted clash. The displayed speed is their relative speed just before contact.</p>
-<p><b>Loop clashes</b> repeats the exchange at the selected playback speed. Turn it off to play through the finish. Each mark on the timeline is a measured clash. Reset preserves the launch controls, so you can change the aim or try a new blade alignment. The example uses a selected alignment and the same finite spin energy as an ordinary launch.</p>
-<h3>Custom rail grip</h3>
-<p>Choose <b>Stock</b>, <b>High</b> or <b>Max</b> on any stadium. Switch during or after a battle to rerun the same release and blade angles. The <b>Rail grip test</b> example opens with Max selected. Switch to Stock to compare. Reset starts a fresh round and keeps your grip setting.</p>
-<p><b>Rail catches</b> counts contacts that transfer spin into forward motion, out of all rail encounters. Contact gaps shorter than 12 ms count as one encounter. More catches can drain spin sooner. A successful catch may still be too short or slow for a dash.</p>
-<table><thead><tr><th>Model parameter</th><th>Stock</th><th>High</th><th>Max</th></tr></thead><tbody><tr><td>Max approach speed</td><td>1.28 m/s</td><td>2.60 m/s</td><td>4.60 m/s</td></tr><tr><td>Reverse speed tolerated</td><td>0.70 m/s</td><td>1.65 m/s</td><td>3.40 m/s</td></tr><tr><td>Max tip clearance</td><td>6.5 mm</td><td>8 mm</td><td>9.5 mm</td></tr><tr><td>Rebound speed retained</td><td>48%</td><td>30%</td><td>14%</td></tr></tbody></table>
-<p>High and Max model taller, more compliant teeth that can transfer more impulse on contact. All settings limit speed transfer by the remaining spin. These are experimental values. No physical stadium modification has been tested.</p>
-<h3>Stadiums and scale</h3>
-<p>The <a href="https://beyblade.takaratomy.co.jp/beyblade-x/manual/BX-46_manual.pdf" target="_blank" rel="noopener">BX-46 Infinity</a> has two opposing rail redirects and six pocket openings. These can send a top back across the center repeatedly. Profile, pocket returns and dimensions are approximate. Switching stadiums starts a new setup.</p>
-<p><b>Size</b> scales the playing field from 1.00× to 6.00×. Release positions stay proportional to the field, rounded to the nearest millimeter. If they would overlap, the simulator separates them. The tops and gravity keep their original values. Auto height varies from 14 mm at 1× to 1.372 m (4½ ft) at 6×, measured above the bowl at release. Setting a height manually under Placement &amp; aim pins it until you enable Auto height again. Placement shows the projection on the floor. At a high release, horizontal velocity can carry the Bey away from its initial position before landing. </p>
-<p><b>Spiral grooves</b> are four wide, banked channels that meet at a shared low point. On both Infinity floors the pink teeth end early, while the rail still curves inward. The Bey leaves along the tangent, about 4° toward the center on a clean dash. The sharp tip slopes down to the floor. Spiral grooves lower the banks along the dash path. A fast tip can lose contact over a crest and land across the next channel. The banks fade smoothly to zero by 98% of the flatter center radius, or earlier to clear the dash ramps. The actual floor slope determines gravity, friction and landing bounce. Beys can cross the banks or stay outside the grooved area. Depth scales with the size of the grooved area.</p>
-<p><b>Bounce</b> controls how much speed returns perpendicular to the floor when a Bey lands. On a flat floor, a vertical drop from rest rebounds to roughly the square of this fraction of the drop height. Try 50% for a quarter of the height or 70% for about half. The original estimate was 15%. Tiny rebounds settle to stop chatter.</p>
-<p><b>Friction</b> scales each bit’s sliding friction against the bowl. At 50% the contact force is halved. At 0% other losses such as air drag and spin decay remain. Rail grip independently controls the rack. Both controls are experimental.</p>
-<p><b>Steepness</b> scales the local slope of the bowl. At 0× the floor is flat. At 1× it uses the selected profile at its base depth. At 2× the rise per unit of horizontal distance doubles. The diagram shows the actual cross-section through the side rails, with a dashed line for the original profile. When you change the center radius, the dashed line uses your current steepness for comparison. The angle is the tangent at the side rail, not a uniform tilt. Changing size keeps that angle fixed.</p>
-<p><b>Center radius</b> is the distance from the middle to the start of the steeper section, as a percentage of the distance to the side rail. Move left to concentrate the slope near the middle. Try 20% for a narrow center, 57.7% for the original, or 75% for a broad center. The dots in the preview mark the transition. The original shallow center is curved, and every setting levels out at its axis. At 0× steepness the whole surface is flat. At fixed size and steepness, the rail height stays the same. On Infinity the transition follows the oval.</p>
-<p>Drag any shape slider during playback to rerun with the same release and blade angles. <b>Reset bowl</b> restores 1× size, 1× steepness, the original center, 15% bounce and 100% friction. <b>Compare slopes</b> runs one matched launch per setting, including your current slope. Dashes count both tops, hits count recorded impacts, and clashes count head-on Infinity returns. Try several fresh launches before picking a favorite. The custom profiles use estimated contact and exit rules.</p>
-<h3>What opens the lock?</h3>
-<p>The <a href="https://beyblade.takaratomy.co.jp/beyblade-x/manual/BX-01_manual.pdf" target="_blank" rel="noopener">assembly guide</a> shows how the blade and ratchet twist together. A hit that brakes the ratchet while the blade keeps turning can undo that twist. At each contact, tilt and rim height determine which part is exposed. The contact point, impact and friction determine the angular impulse on that part. A centered shove can move the entire top without opening the lock.</p>
-<p>Every 1/4,800 second, the model updates how far the blade has turned clockwise relative to the ratchet. The lock can return to its seat, take a second hit while partly open, or reach <b>25°</b> and release. Peak twist shows the greatest angle reached so far. CSV includes both current and peak angles. The log above records ratchet impulses, with negative values braking the ratchet.</p>
-<p><b>Estimated values</b> for the original stock pair are 25° of travel, 0.135 N·m of initial resistance, 0.14 N·m/rad of spring stiffness, 0.021 N·m of friction and 0.00016 N·m·s/rad of damping. These values have no bench calibration. The model combines the bit and ratchet into one lock and omits independent bit ejection and wear. The separation animation is illustrative.</p>
-<h3>Xtreme Dash · Dragonic Break</h3>
-<p>Try Dran Sword at <b>10,500 RPM</b> with its default position and tilt in the BX-10. On a sustained rail run, a modeled bend load of at least 29 N can send the bit up the lip. The hop trades forward speed for lift. Dran Sword has to clear the redirect, catch the opposite rail, make a second run and launch back into the bowl. A collision can interrupt the run. The move itself awards no points or extra power.</p>
-<p>This <a href="https://beybladewiki.com/wiki/moves/xtreme-dash-dragonic-break" target="_blank" rel="noopener">anime maneuver</a> uses experimental lip and guard geometry. Its feasibility with stock toys is unverified. <b>Examples</b> replaces the current setup with a repeatable launch. Every example uses the regular solver. Reset and launch again to keep the settings with new blade orientations.</p>
-<h3>Parts and assumptions</h3>
-<p>Stock names follow the <a href="https://beyblade.takaratomy.co.jp/gear/" target="_blank" rel="noopener">Takara Tomy lineup</a>. A single mass sample is used for each distinct part. Estimated contours determine collision points. Changing ratchet height shifts the blade, and lobe count changes the ratchet contact pattern. Point tips engage a wider shoulder on a lean. Extended gear bits reach farther down the rail. Ball and needle bits use less lock resistance. Dimensions beyond the original pair, inertia, friction, lock strength, and gear response are approximations. The model omits flexible deformation and detailed internal mechanisms.</p>
-<h3>Original pair</h3>
-<table><thead><tr><th>Part</th><th>Dran Sword</th><th>Hells Scythe</th></tr></thead><tbody>
-<tr><td>Blade</td><td>34.77 g</td><td>33.12 g</td></tr><tr><td>Ratchet</td><td>3-60 · 6.33 g</td><td>4-60 · 6.35 g</td></tr><tr><td>Bit</td><td>Flat · 2.22 g</td><td>Taper · 2.22 g</td></tr><tr><td>Blade diameter</td><td>48.5 mm</td><td>48 mm</td></tr></tbody></table>
-<p>Sample weights come from <a href="https://www.beybase.com/beyblade-part-weights-database/" target="_blank" rel="noopener">BeyBase</a>. Diameters follow the wiki entries for <a href="https://beybladewiki.com/toys/part/blade-dransword" target="_blank" rel="noopener">Dran Sword</a> and <a href="https://beybladewiki.com/toys/part/blade-hellsscythe" target="_blank" rel="noopener">Hells Scythe</a>. Individual parts vary.</p>
-<h3>Physics and limits</h3>
-<p>The solver takes 4,800 steps per simulated second. It models gravity along a sloped floor, tip slip, spin drag and approximate gyroscopic precession. Rotating blade profiles determine contact. Impact impulses change velocity and spin. Rail contact trades spin for speed through a bit-dependent effective gear radius. The original pair uses 5.7 mm.</p>
-<p>Click the RPM number and type a positive whole number. The slider covers 3,000–16,000. A highlighted number is outside that range. Extreme spin rates can exceed the time resolution and calibration of this model. Horizontal release speed is separate from spin RPM. Placement &amp; aim adjusts the tip position relative to center, height above the local bowl and downward velocity. Launch direction controls travel. Tilt direction sets where the blade leans relative to its tip, independently of travel and spin. Both use 0° toward the far side, 90° right, 180° near and 270° left. At zero tilt the direction has no effect. Drag the green diamond to rotate the lean in Placement &amp; aim. Reset preserves the release controls and varies blade alignment. Reset inside placement restores the default positions and velocities. The CSV contains simulation samples up to the finish at 240 Hz plus the final instant. The model estimates the bowl and rail geometry, friction, inertias, bounce and lock strength. The exit test checks the direction of motion, clearance over the rack and full passage through the pocket. There is no minimum speed, required hit or random finish roll. A Bey can clear or graze another Bey. For a direct landing on the other top, overlap correction and a small rebound replace a full two-body vertical impact. Tilt and vertical motion are simplified, and the finishing animation is illustrative. The original meshes and emblems are visual approximations.</p>
-<p><b>Validation limit.</b> The numerical tests include directed pocket launches and 128 varied battles. Together they covered all four finishes and checked for overlapping tops at similar heights, finite speeds and repeatable replay. These tests check numerical behavior. Results cannot establish real win rates.</p>
-<h3>Footage comparison</h3>
-<p>The <a href="https://www.youtube.com/watch?v=mkWxASLIlyc" target="_blank" rel="noopener">BeybladeGeeks stock battle</a> provided low-resolution timeline previews, scores and time-coded comments. I used them to adjust the BX-10 camera, clear rim and rail color, then compared simulated spin durations and finish counts with the recording. The countdown around <a href="https://www.youtube.com/watch?v=mkWxASLIlyc&amp;t=362s" target="_blank" rel="noopener">6:02</a> precedes a burst call and two-point score change.</p>
-<p>Most identifiable spin rounds in the edit lasted roughly 10–20 seconds from countdown to call. That timing range informed the spin loss estimate. The footage does not resolve the lock motion or rail hop. The simulated knockouts often happen too early. Edited footage, unknown RPM and launch angles, and sparse frames rule out a precise fit. Infinity and custom profiles have no footage calibration.</p>
-<h3>Scoring</h3>
-<p>Standard scoring uses the pocket entered. The optional <a href="https://community.worldbeyblade.org/t/new-wbo-beyblade-x-rulebook-find-out-whats-changed/15961" target="_blank" rel="noopener">WBO Own Finish rule</a> awards the opponent one point if a Bey exits into either pocket without ever touching its opponent. The simulator labels these self-exits in both modes. Even a light contact counts, regardless of whether it qualifies as a dash clash. A previous touch does not prove that the opponent caused the exit.</p>
-<p>Both fields have a continuous rack that blocks a grounded tip at the pocket. An exit requires enough lift to clear the teeth and the top of the rail. The model estimates the pocket openings. A Bey must clear the redirect where present and pass the pocket entrance by its full radius. It does not simulate a rebound from inside a pocket. Batch testing counts the physical exit regardless of the scoring option.</p>
-<p>Spin earns 1 point, Over and Burst earn 2, and an Xtreme finish through the center exit earns 3. See the <a href="https://beyblade.takaratomy.co.jp/beyblade-x/_image/regulation.pdf" target="_blank" rel="noopener">Takara Tomy regulations</a> and <a href="https://www.takaratomyasia.com/en/toys/beyblade-x/tools/bx-10-xtreme-stadium/" target="_blank" rel="noopener">BX-10 stadium</a>.</p>
-
-</div><div id="inspection" hidden><h2></h2><div id="viewer"></div><p>Drag to rotate the model.</p></div>
+<div id="inspection"><h2></h2><div id="viewer"></div><p>Drag to rotate the model.</p></div>
 </dialog>
 <dialog id="workshop" aria-labelledby="editTitle">
- <div class="workHead"><h2 id="editTitle">Bey editor</h2>
+ <div class="workHead"><h2 id="editTitle">Choose Bey</h2>
   <div id="whichPlayer"><button>P1 <span></span></button><button>P2 <span></span></button></div>
   <button id="swapParts" title="Swap the two Beys" aria-label="Swap builds"><svg viewBox="0 0 24 24"><path d="M3 7h18l-4-4M21 17H3l4 4"/></svg></button>
   <button id="closeParts" aria-label="Close editor"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
@@ -211,23 +58,12 @@
   <section id="benchWrap"><div class="benchTop"><span id="benchMeta"></span><h2><span id="benchTitle"></span> <b id="benchCode"></b></h2></div>
    <canvas id="bench" aria-label="3D part viewer. Drag to rotate, scroll to zoom, double-click to reset."></canvas>
    <div class="guide">Drag to rotate · Scroll to zoom</div>
-   <div id="partsView"><button>Exploded</button><button>Built</button><button>Blade</button><button>Ratchet</button><button>Bit</button></div>
   </section>
   <section id="playerRoster" aria-label="Choose a Bey"></section>
-  <section class="partsList">
-   <label class="stockRow">Stock Bey<select id="stockPick"><option value="" disabled>Custom combination</option></select></label>
-   <label>Blade <b></b><select id="bladePick"></select><small id="bladeInfo"></small></label>
-   <label>Ratchet <b></b><select id="ratPick"></select><small id="ratInfo"></small></label>
-   <label>Bit <b></b><select id="bitPick"></select><small id="bitInfo"></small></label>
-   <button id="restorePart">Restore this blade’s stock parts</button>
-  </section>
  </div>
- <div id="buildData">
-  <div>Sample mass<b id="totalMass"></b></div><div>Blade diameter<b id="bladeWidth"></b></div><div>Height vs 3-60F<b id="stackHeight"></b></div><div>Spin inertia<b id="inertia"></b></div>
- </div>
- <div class="workFoot"><small class="simpleHelp">Your launch settings stay the same.</small><small class="labHelp">Masses from <a href="https://beybase.com/beyblade-part-weights-database/" target="_blank" rel="noopener">BeyBase</a>. Geometry and handling are estimates.<br>Applying both builds resets the battle and keeps your launch settings.</small>
- <button id="cancelParts">Cancel</button><button id="applyParts">Apply both</button></div>
+ <div class="workFoot"><small class="simpleHelp">Your launch settings stay the same.</small>
+ <button id="cancelParts">Cancel</button><button id="applyParts">Use Beys</button></div>
 </dialog>
 
-<script type="module" src="./app.mjs"></script>
+<script type="module" src="./app.mjs?player=1"></script>
 </body></html>
