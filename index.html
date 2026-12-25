@@ -1,9 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0b0d10"><title>Spinfield — Beyblade X simulator</title>
-<link rel="stylesheet" href="./style.css?player=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23c0ff38' d='M5 24 30 4 48 5 25 20 48 20 20 45 2 45 26 27 3 27Z'/%3E%3C/svg%3E"></head>
+<link rel="stylesheet" href="./style.css?cpu=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23c0ff38' d='M5 24 30 4 48 5 25 20 48 20 20 45 2 45 26 27 3 27Z'/%3E%3C/svg%3E"></head>
 <body class="player">
 <header><div class="brand"><svg viewBox="0 0 54 40" class="logo"><path d="M3 19 22 2H53L44 10H25L22 13H43L21 37H0L9 29H20L27 22H3Z"/><path d="M30 37 48 17H54L36 37Z"/></svg>SPINFIELD</div>
+<div class="matchBar">
 <div class="stadium-select">
 <svg viewBox="0 0 24 24"><ellipse cx="12" cy="9" rx="10" ry="5"/><path d="M2 9l2 7q8 6 16 0l2-7"/><ellipse cx="12" cy="9" rx="5" ry="2"/></svg>
 <select id="stadia" aria-label="Stadium">
@@ -11,6 +12,17 @@
 <option value="bx46">Infinity Stadium</option>
 </select>
 <svg viewBox="0 0 24 24" class="chev"><path d="m6 9 6 6 6-6"/></svg></div>
+<div id="matchControls">
+ <div class="segments" id="opponent" role="group" aria-label="Opponent">
+  <button id="localPlay" aria-pressed="true" class="chosen" title="Two players on this device">2P</button>
+  <button id="cpuPlay" aria-pressed="false" title="Play against the computer">CPU</button>
+ </div>
+ <button id="shuffle" class="square" title="Randomize both Beys" aria-label="Randomize both Beys">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2c5 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2c2.1 0 3.3-1.5 4.3-3M14.5 9C16 7 16.6 6 19 6h2m-3-3 3 3-3 3"/></svg>
+  <span>Shuffle</span>
+ </button>
+</div>
+</div>
 <button class="square" id="soundButton" aria-label="Audio settings" title="Audio settings" popovertarget="soundPanel">
  <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M15.7 8.4a5.2 5.2 0 0 1 0 7.2M18.7 5.5a9.4 9.4 0 0 1 0 13"/><path class="muted" d="m16 9 6 6m0-6-6 6"/></svg>
 </button>
@@ -65,5 +77,5 @@
  <button id="cancelParts">Cancel</button><button id="applyParts">Use Beys</button></div>
 </dialog>
 
-<script type="module" src="./app.mjs?player=1"></script>
+<script type="module" src="./app.mjs?cpu=1"></script>
 </body></html>
