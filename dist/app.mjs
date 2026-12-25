@@ -1,3 +1,4 @@
+import {randomPair,planLaunch,readLaunch} from './opponent.mjs'
 import {battleSound} from './sound.mjs'
 import {editor,savedPair} from './editor.mjs'
 import {defaults as stockKeys,resolve} from './catalog.mjs'
@@ -22,7 +23,7 @@ let placing=false, before=null
 const defaults=[{x:-96,z:18,tiltDir:270,bearing:208,speed:.38,height:14,down:.25},{x:98,z:-43,tiltDir:90,bearing:20,speed:.22,height:14,down:.25}]
 let simple=!location.hash||['#player','#simple'].includes(location.hash)
 document.body.classList.toggle('player',simple)
-const specs=(simple?savedPair(true):savedOrDemo()).map(resolve)
+const specs=(simple?randomPair():savedOrDemo()).map(resolve)
 function savedOrDemo(){return ['#lab','#guide','#sweep','#narrow','#editor','#drop','#infinity-large','#xtreme-large'].includes(location.hash)?savedPair():stockKeys}
 const pos=defaults.map(c=>({...c,autoHeight:true}))
 const heightLabel=h=>h<305?h+' mm':(h/304.8).toFixed(2)+' ft'
@@ -116,7 +117,7 @@ function usePair(keys){
  })
  draw=true
 }
-const openEditor=editor(renderer,keys=>{reset();usePair(keys);field()},()=>{draw=true})
+const openEditor=editor(renderer,selectBeys,()=>{draw=true})
 panes.forEach((p,i)=>p.querySelector('.editBuild').onclick=()=>{if(playing)toggle();openEditor(i,specs,simple)})
 let endRound=null
 let demo=false,looping=false
@@ -192,7 +193,7 @@ function changeStadium(){
  configure(inf,+scale.value,arena.grip,+grade.value,+center.value,+bounce.value,+friction.value,pattern,depthPct,lining,insertWidth)
  resizedPositions()
  pos.forEach((p,i)=>place(i,p.x,p.z))
- rememberPositions();sync();zoom=1;displayShape()
+ rememberPositions();sync();zoom=1;displayShape();forgetRound();choosePlan()
 }
 function shapeInput(){
  endRound=null
@@ -340,18 +341,18 @@ const field=()=>{
  timeline();let end=now>=playLength(),playingState=playing?'Pause':end?'Replay':bout?'Resume':'Launch';
  launch.querySelector('span').textContent=playingState;launch.querySelector('svg').innerHTML=playing?'<path fill="currentColor" stroke="none" d="M4 1h6v20H4zm12 0h6v20h-6z"/>':'<path fill="currentColor" stroke="none" d="M0 1H7L14 11 7 21H0L7 11ZM11 1H18L25 11 18 21H11L18 11Z"/>'
  $('#state').textContent=(endRound?'MATCH · ':looping?'LOOP · ':demo?'DEMO · ':'')+(bout?end?'FINISH':playing?'LIVE':'PAUSED':'READY')
- $('#stadia').disabled=playing
+ $('#stadia').disabled=playing;showControls()
  $('#dropLabel').hidden=!!bout;$('#caption').hidden=!!bout;$('#scrub').hidden=!bout
  all('.setup').forEach(e=>e.hidden=!!bout);all('.live').forEach(e=>e.hidden=!bout);draw=true
 }
 function duration(){return bout?bout.t+(bout.finish==='Burst'?.64:.33):Infinity}
-function reset(){endRound=null;preview=null;if(placing){restorePoints();rememberPositions();sync();return}demo=false;looping=false;now=0;bout=null;playing=false;msg.textContent='';field()}
+function reset(){endRound=null;preview=null;if(placing){restorePoints();rememberPositions();sync();choosePlan();return}demo=false;looping=false;now=0;bout=null;playing=false;msg.textContent='';choosePlan();field()}
 function toggle(exampleSeed){
  if(placing){edit();return}
  if(!playing&&navigator.userActivation?.isActive)audio.unlock()
  if(!bout){
   let launchSeed=typeof exampleSeed==="number"?exampleSeed:crypto.getRandomValues(new Uint32Array(1))[0]
-  const config=getConfig();bout=simulate(config,launchSeed);bout.bits=specs.map(s=>s.bit.id);bout.rpmScale=max(maxLaunchRPM,...config.map(p=>p.rpm));bout.seed=launchSeed;indexLocks()
+  const config=getConfig();bout=simulate(config,launchSeed);if(cpu)recordOpening(config[0]);bout.bits=specs.map(s=>s.bit.id);bout.rpmScale=max(maxLaunchRPM,...config.map(p=>p.rpm));bout.seed=launchSeed;indexLocks()
  }
  if(now>=playLength())now=0
  playing=!playing;last=performance.now();field()
@@ -366,7 +367,7 @@ $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():docu
 if(!document.fullscreenEnabled)$('#full').hidden=true
 window.addEventListener('keydown',e=>{
  if(dialog.open||$("#workshop").open||e.repeat)return
- if(e.target.closest('#soundPanel,#soundButton')||e.code==='Space'&&e.target.closest('#playMode,select'))return
+ if(e.target.closest('#soundPanel,#soundButton')||e.code==='Space'&&e.target.closest('#playMode,#matchControls,select'))return
  if(e.code==='Escape'&&placing)edit();if(e.code==='Space'){e.preventDefault();toggle()}
  if(e.code==='KeyR')reset()
 })
@@ -602,8 +603,9 @@ function render(){
   let result=''
   if(now>=bout.t){
    const rule=score(bout)
-   const how=bout.selfExit?'P'+(2-i)+' self-exit ('+rule.finish+')':rule.finish+' finish'
-   result=i<0?'Draw':'P'+(i+1)+' wins · '+how+'  +'+rule.points
+   const who=j=>cpu&&j===1?'CPU':'P'+(j+1)
+   const how=bout.selfExit?who(1-i)+' self-exit ('+rule.finish+')':rule.finish+' finish'
+   result=i<0?'Draw':who(i)+' wins · '+how+'  +'+rule.points
   }
   msg.classList.remove('dual')
   if(msg.textContent!==result){msg.textContent=result;msg.style.setProperty('--tone',colors[i]||'var(--lime)')}
@@ -689,7 +691,7 @@ function sync(){
  draw=true
 }
 function edit(){
- placing=!placing;$('#stadia').disabled=placing;for(let el of [scale,grade,center,bounce,friction,$('#compare'),$('#stock'),$('#floorOpen'),$('#batchOpen'),$('#guideOpen')])el.disabled=placing;document.body.classList.toggle('placing',placing)
+ placing=!placing;$('#stadia').disabled=placing;for(let el of [scale,grade,center,bounce,friction,$('#compare'),$('#stock'),$('#floorOpen'),$('#batchOpen'),$('#guideOpen')])el.disabled=placing;document.body.classList.toggle('placing',placing);showControls()
  if(placing){before=[mode,pitch,angle,zoom];mode=1;pitch=1.5707;angle=0;zoom=1;sync()}
  else { [mode,pitch,angle,zoom]=before;rememberPositions() }
  map.hidden=!placing
@@ -711,6 +713,7 @@ function guides(){
   function circle(u,v,R,fill){c.beginPath();c.arc(u,v,R,0,TAU);if(fill)c.fill();c.stroke()}
   c.strokeStyle='#0b1424';c.lineWidth=4;circle(x,z,r)
   c.strokeStyle=colors[i];c.lineWidth=2.4;circle(x,z,r)
+  if(cpu&&i===1)return {x,z,r}
   c.beginPath();c.moveTo(x+r*sin(a),z-r*cos(a));c.lineTo(ex,ez)
   c.strokeStyle='#0b1424';c.lineWidth=5;c.stroke();c.strokeStyle=colors[i];c.lineWidth=2.7;c.stroke()
   c.fillStyle=colors[i];c.strokeStyle='#0b1424';c.lineWidth=2;circle(ex,ez,9,true)
@@ -729,6 +732,7 @@ function coords(e){let r=map.getBoundingClientRect();return [e.clientX-r.left,e.
 map.onpointerdown=e=>{
  let [x,z]=coords(e)
  for(let key of ['tilt','position','aim'])for(let [i,h] of handles.entries()){
+  if(cpu&&i===1)continue
   const [hx,hz,hit]=key==='tilt'?[h.tx,h.tz,11]:key==='aim'?[h.ex,h.ez,17]:[h.x,h.z,h.r+2]
   if(hypot(x-hx,z-hz)<hit){
    action={i,key,dx:x-h.x,dz:z-h.z};map.setPointerCapture(e.pointerId);e.stopPropagation();return
@@ -785,10 +789,11 @@ function modeView(){
 function switchMode(next){
  if(next===simple)return
  if(placing)edit()
+ if(cpu)setCPU(false)
  modeSetups.set(simple,{...arena,inf:arena.infinity,cfg:getConfig()})
  const saved=modeSetups.get(next)
  simple=next;modeView()
- const keys=savedPair(simple)
+ const keys=simple?randomPair():savedPair(false)
  const setup=saved||{
   inf:arena.infinity,size:1,grade:1,center:stockCenter,bounce:15,friction:100,grip:0,
   cfg:defaults.map((c,i)=>({...c,z:Math.round(c.z*arena.aspect),build:keys[i],
@@ -801,6 +806,89 @@ function switchMode(next){
 all('#playMode button').forEach((b,i)=>b.onclick=()=>switchMode(i===0))
 modeView()
 const openWinner=setupBatch(batchActions)
+// Player mode owns the opponent settings. The lab never changes its launches.
+const cpuPanel=document.createElement('section')
+cpuPanel.id='cpuPanel'
+cpuPanel.className='settings'
+cpuPanel.innerHTML=`<label for="difficulty">CPU level</label>
+ <select id="difficulty"><option>Rookie</option><option selected>Skilled</option><option>Expert</option></select>
+ <div id="strategy" aria-live="polite"><small></small><strong></strong><p></p></div>
+ <div id="cpuValues"></div>`
+panes[1].append(cpuPanel)
+let cpu=false,lastRead=null,manual=null
+const keysNow=()=>specs.map(s=>s.key)
+let analysisWorker=null,replies=[]
+function forgetRound(){
+ analysisWorker?.terminate()
+ analysisWorker=null
+ lastRead=null
+ replies=[]
+}
+function recordOpening(left){
+ forgetRound()
+ lastRead=readLaunch(left,arena.infinity)
+ if($('#difficulty').selectedIndex!==2||typeof Worker==='undefined')return
+ // Do not change an already displayed plan when a worker finishes.
+ let worker
+ try{worker=new Worker(new URL('./counter.mjs',import.meta.url),{type:'module'})}
+ catch{return} // Keep the guide policy if this browser blocks workers.
+ analysisWorker=worker
+ worker.onmessage=e=>{if(analysisWorker===worker)replies=e.data}
+ worker.onerror=()=>{worker.terminate();if(analysisWorker===worker)analysisWorker=null}
+ worker.postMessage({keys:keysNow(),infinity:arena.infinity,previous:lastRead,left})
+}
+function showControls(){
+ const locked=placing||playing
+ for(const button of all('#matchControls button'))button.disabled=locked
+ cpuPanel.hidden=!cpu||!!bout
+}
+function applyRelease(c){
+ const {rpm,tilt,build,...position}=c
+ Object.assign(pos[1],position)
+ const tiltInput=panes[1].querySelectorAll('.setup input[type=range]')[1]
+ panes[1].setRPM(rpm);tiltInput.value=tilt;tiltInput.oninput()
+ rememberPositions();sync()
+}
+function choosePlan(){
+ if(!cpu)return
+ const level=$('#difficulty').selectedIndex
+ const plan=planLaunch({keys:keysNow(),infinity:arena.infinity,previous:lastRead,level,left:pos[0],replies})
+ applyRelease(plan.launch)
+ $('#strategy small').textContent=plan.read?'Anticipating '+plan.read:'CPU launch plan'
+ $('#strategy strong').textContent=plan.name
+ $('#strategy p').textContent=plan.hint
+ const {rpm,tilt,speed}=plan.launch
+ $('#cpuValues').textContent=nums(rpm)+' RPM · '+tilt+'° · '+speed.toFixed(2)+' m/s'
+}
+function setCPU(on){
+ if(cpu===on||placing)return
+ if(bout)reset()
+ if(on)manual={...getConfig()[1],z:pos[1].z/arena.aspect}
+ cpu=on;forgetRound()
+ document.body.classList.toggle('cpu',cpu)
+ select('#opponent',cpu?1:0)
+ panes[1].querySelector('.idline strong').textContent=cpu?'CPU':'P2'
+ if(cpu)choosePlan()
+ else{
+  const restored={...manual,z:Math.round(manual.z*arena.aspect)}
+  if(Math.hypot(restored.x-pos[0].x,restored.z-pos[0].z)<58){
+   restored.x=pos[1].x;restored.z=pos[1].z
+  }
+  applyRelease(restored)
+ }
+ showControls()
+}
+function selectBeys(keys){
+ forgetRound()
+ usePair(keys)
+ reset()
+}
+$('#shuffle').onclick=()=>selectBeys(randomPair(keysNow()))
+$('#cpuPlay').onclick=()=>setCPU(true)
+$('#localPlay').onclick=()=>setCPU(false)
+$('#difficulty').onchange=choosePlan
+showControls()
+
 rememberPositions();displayShape();sync()
 $('#loading').remove();launch.disabled=false;requestAnimationFrame(tick)
 if(['#burst','#dragonic','#grip','#clash'].includes(location.hash))example(location.hash.slice(1))
