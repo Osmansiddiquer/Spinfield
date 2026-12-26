@@ -6,7 +6,7 @@ Spinfield is a 3D spinning-top simulator. Choose Xtreme or Infinity, set your la
 
 ## Play
 
-The public site opens in Player mode with two different random stock Beys. **Shuffle** redraws both. **Pick Bey** lets you choose from the 12 stock combinations. **Next round** keeps the matchup and returns you to setup. Both sides are limited to **8,500 RPM** and a **3 ft (914.4 mm)** release height above the local floor.
+The public site opens in Player mode with two different random stock Beys. **Shuffle** redraws both. **Pick Bey** lets you choose from the 12 stock combinations. Launch controls return automatically after each finish. Keep your previous settings or edit them, then press **Launch** to start the next round. Both sides are limited to **8,500 RPM** and a **3 ft (914.4 mm)** release height above the local floor.
 
 - **2P** lets two people set up their launches on one device. Each player can adjust RPM, tilt, release speed, placement and aim.
 - **CPU** puts you on the left as P1. Choose a difficulty on the right and press **Launch**. The CPU keeps its launch private until the battle starts.
