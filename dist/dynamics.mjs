@@ -94,12 +94,52 @@ export function impulse(c){
  return -spin
 }
 
-// One-dimensional no-slip constraint along a meshing rack. The bounded
-// impulse can transfer energy either way but cannot add kinetic energy.
-export function meshImpulse(c,x,z,limit){
- const vt=c.vx*x+c.vz*z
- const k=response(c,x,0,z,true)
- const j=max(-limit,min(limit,-vt/k))
- c.jx=x*j;c.jy=0;c.jz=z*j
- return j
+// Solve the wall constraint and gear drive together. Normal n points
+// inward, tangent t follows the rack. Eliminating the normal equation
+// gives the effective inverse mass kt - knt²/kn along the rack.
+export function meshImpulse(c,nx,nz,limit,flank){
+ const closing=c.vx*nx+c.vz*nz
+ if(closing<=0)return 0
+ const kn=response(c,-nx,0,-nz,true),kt=response(c,nz,0,-nx,false)
+ const normal=closing/kn,ratio=c.cross/kn
+ const slip=c.vx*nz-c.vz*nx+c.cross*normal
+ const direction=-Math.sign(slip)
+ // |jt| <= flank * jn, with jn = normal - ratio * jt.
+ const scale=1+flank*ratio*direction
+ const jt=direction*min(Math.abs(slip)/(kt-c.cross*ratio),limit,
+  scale>0?flank*normal/scale:Infinity)
+ const jn=normal-ratio*jt
+ c.jx=-nx*jn+nz*jt;c.jy=0;c.jz=-nz*jn-nx*jt
+ c.slip=slip;c.tangent=jt
+ return jn
+}
+
+// A seated ratchet can open in one direction only. If the joint would
+// twist into the stop, the contact sees the combined axial inertia.
+// Check both unilateral constraints before applying either impulse.
+function againstStop(c,ring){
+ const {s,x,y,z,jx,jy,jz}=c
+ const cw=-((y*jz-z*jy)*s.nx+(z*jx-x*jz)*s.ny+(x*jy-y*jx)*s.nz)
+ return (ring?-cw:cw)<0
+}
+export function solveParts(a,b,ringA,ringB,x,y,z,e,mu){
+ const ia=a.I,ib=b.I
+ const seatA=a.s.q===0&&a.s.dq===0,seatB=b.s.q===0&&b.s.dq===0
+ for(let mask=0;mask<4;mask++){
+  if((mask&1&&!seatA)||(mask&2&&!seatB))continue
+  a.I=mask&1?a.s.I:ia
+  b.I=mask&2?b.s.I:ib
+  const j=solve(a,b,x,y,z,e,mu)
+  if(!j)return 0
+  if(seatA&&againstStop(a,ringA)!==!!(mask&1))continue
+  if(seatB&&againstStop(b,ringB)!==!!(mask&2))continue
+  return j
+ }
+ // In a degenerate simultaneous contact, a frictionless normal solve
+ // has a unique torque sign independent of the effective inertia.
+ a.I=ia;b.I=ib
+ solve(a,b,x,y,z,e,0)
+ if(seatA&&againstStop(a,ringA))a.I=a.s.I
+ if(seatB&&againstStop(b,ringB))b.I=b.s.I
+ return solve(a,b,x,y,z,e,0)
 }

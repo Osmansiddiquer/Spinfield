@@ -38,7 +38,7 @@ for(const infinity of [false,true]){
    const {launch}=planLaunch({keys,infinity,previous,level,left,rng})
    const cfg=[left,{...launch,rpm:8400,speed:1.32}]
    cfg.quick=true
-   const r=simulate(cfg,seed)
+   const r=simulate(cfg,seed,true)
    totals[i]+=r.winner<0?.5:r.winner
   }
  }

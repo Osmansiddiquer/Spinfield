@@ -1,6 +1,6 @@
 // Paired sensitivity check. No outcome-based selection or fitting.
 import {blades} from '../dist/catalog.mjs'
-import {configure,simulate} from '../dist/physics.mjs'
+import {configure,runModel} from '../dist/physics.mjs'
 import {rigidBattle} from '../dist/rigid.mjs'
 const n=Number(process.argv[2]||128),offset=Number(process.argv[3]||0)
 function trial(i){
@@ -19,7 +19,7 @@ for(const inf of [false,true])for(const rigid of [false,true]){
  let posts=0,returns=0,entered=0,afterContact=0,back=0
  for(let i=offset;i<offset+n;i++){
   const {config,seed}=trial(i)
-  const r=rigid?rigidBattle(config,seed,true):simulate(config,seed,true)
+  const r=rigid?rigidBattle(config,seed,true):runModel(config,seed,true,null)
   counts[r.finish]=(counts[r.finish]||0)+1
   const entries=r.events.filter(e=>e[1]==='Entry'&&e[3]==='Over')
   if(entries.length)entered++

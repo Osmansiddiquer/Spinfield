@@ -31,7 +31,7 @@ function train(k){
   for(const [i,row] of values.entries()){
    const cfg=[opp,launch(i,1,cpu,inf,rpm,speed)]
    cfg.quick=true
-   const r=simulate(cfg,seed)
+   const r=simulate(cfg,seed,true)
    const points=(r.winner===1?1:r.winner===0?-1:0)*(3+r.points)
    row[0]+=points;row[1+pat]+=points
   }

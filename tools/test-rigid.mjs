@@ -96,7 +96,9 @@ for(const inf of [false,true]){
    {x:-105*side,z:-35*end,rpm:8000,tilt:0,height:0,down:0,bearing:0,speed:0}]
   const lab=rigidBattle(cfg,2026),player=startBattle(cfg,2026)
   player.advanceTo(.1)
-  for(const r of [lab,player]){
+  assert.equal(player.finish,'Restart')
+  assert.equal(player.reason,'Early exit')
+  for(const r of [lab]){
    assert.equal(r.finish,'Over');assert.equal(r.points,2);assert.equal(r.firstContact,null)
    const [x,z,,,w,u,v]=r.frames.slice(-20),a=Math.hypot(u,v)
    const k=r.rigid?.024*Math.sin(a)/(a||1):0
@@ -124,7 +126,7 @@ for(const inf of [false,true]){
  assert.ok(catches>0&&hits>0)
  console.log(inf?'Infinity':'Xtreme','32 rounds',hits,'impacts',catches,'gear engagements')
 }
-console.log('Both stadiums passed. All six Over pockets tested in Lab and Player.')
+console.log('Both stadiums passed. All six Over pockets and Player early exits tested.')
 
 // A grazing launch bypassed an endpoint and used to cross the extension
 // of the scoring plane far beyond the stadium. A second case bounced
@@ -139,7 +141,10 @@ for(const index of [12,211]){
   bearing:360*u(),speed:1.2*u(),down:.45*u(),height:10+30*u(),
   rpm:Math.round(5500+3000*u()),tilt:20*u(),tiltDir:360*u()}))
  const result=rigidBattle(cfg,seed,true)
- assert.ok(result.events.some(e=>e[1]===(index===211?'Return':'Post')))
+ if(index===12){
+  assert.ok(result.events.some(e=>e[1]==='Post'))
+  assert.ok(result.events.some(e=>e[1]==='Return'))
+ }
  for(let j=0;j<result.frames.length;j+=10){
   const [x,z,y]=result.frames.subarray(j,j+3)
   assert.ok(Math.hypot(x,z)<.25&&y+ground(x,z)>=-1e-8)

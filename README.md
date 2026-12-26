@@ -6,19 +6,19 @@ Spinfield is a 3D spinning-top simulator. Choose Xtreme or Infinity, set your la
 
 ## Play
 
-The public site opens in Player mode with two different random stock Beys. **Shuffle** redraws both. **Pick Bey** lets you choose from the 12 stock combinations. Launch controls return automatically after each finish. Keep your previous settings or edit them, then press **Launch** to start the next round. Both sides are limited to **8,500 RPM** and a **3 ft (914.4 mm)** release height above the local floor.
+The public site opens in Player mode with two different random stock Beys. **Shuffle** redraws both. **Pick Bey** lets you choose from the 12 stock combinations. The finish locks the score and match clock. The arena stays active for three seconds of real time before the controls return. The surviving Bey continues independently, with the eliminated Bey and loose pieces excluded from subsequent contacts. Keep your previous settings or edit them, then press **Launch** to start the next round. Both sides are limited to **8,500 RPM** and a **3 ft (914.4 mm)** release height above the local floor.
 
 - **2P** lets two people set up their launches on one device. Each player can adjust RPM, tilt, release speed, placement and aim.
 - **CPU** puts you on the left as P1. Choose a difficulty on the right and press **Launch**. The CPU keeps its launch private until the battle starts.
 - **Lab** is available in the local build on `main`. Review replays, customize parts, stadium geometry, traction and rail grip, run batches, or explore the Guide. Try **Examples → Infinite Dash** to inspect the rail returns in slow motion.
 
-## Lab contact model
+## Player and Lab contact model
 
-Open [the physics Lab](https://spinfield-x-lab-74.prosperouscello32.chatgpt.site/lab/#lab) or add `#lab` to the local address. Manual Lab launches use **Rigid body**. Select **Classic** to compare the same release, including the initial blade angles. The Player game, historical examples and batch studies still use Classic. The round log under **Model notes** shows signed lean toward the rail, tooth overlap and tangential slip at each initial engagement. CSV exports identify the solver.
+Open [the physics Lab](https://spinfield-x-lab-74.prosperouscello32.chatgpt.site/lab/#lab) or add `#lab` to the local address. Player, the CPU search and manual Lab launches use **Rigid body**. Select **Classic** to compare the same release, including the initial blade angles. Historical examples and batch studies still use Classic. The round log under **Model notes** shows signed lean toward the rail, tooth overlap and tangential slip at each initial engagement. CSV exports identify the solver.
 
 The rigid-body model treats each assembled top as an axisymmetric rotor with an internal ratchet degree of freedom. It estimates the center of mass and transverse moment of inertia from component masses and heights. A contact impulse **J** at offset **r** changes angular momentum by **r × J**. The orientation stays continuous. Between impulses the axis rotates about angular momentum at a rate determined by transverse inertia. The model has no specified time for tilt to recover.
 
-Floor contact uses slip at the contact point. The tilted gear's pitch cylinder must intersect the vertical range of the rack teeth under compression to transmit drive. The impulse acts off center and can change tilt. The dimensions follow the rendered proxies. Contact uses an averaged tooth surface, so individual tooth phase, local flex, wear and skips are unresolved. The collision search samples horizontal directions and approximates vertical overlap. Restitution, friction, rolling loss, rack coupling and spin stoppage remain estimates. The Lab does not add the scripted rail-release kicks or the special hop from Classic.
+Floor contact uses slip at the contact point. The tilted gear's pitch cylinder must intersect the vertical range of the rack teeth under compression to transmit drive. The impulse acts off center and can change tilt. The dimensions follow the rendered proxies. Contact uses an averaged tooth surface, so individual tooth phase, local flex, wear and skips are unresolved. The collision search samples horizontal directions and approximates vertical overlap. Restitution, friction, rolling loss, rack coupling and spin stoppage remain estimates. The rigid-body solver omits the scripted rail-release kicks or the special hop from Classic.
 
 An Over attempt can strike a post and continue or rebound. The two posts bound a finite opening. The tray has its own floor. The model ends a round when the whole blade clears the mouth, assuming it cannot return after that. It does not simulate a bounce back from deep inside a pocket.
 
@@ -28,14 +28,14 @@ Run `node tools/test-rigid.mjs` for free rotation, momentum, restitution, slip, 
 
 | Stadium | Classic Over | Rigid body Over | Rigid body Over after contact |
 | --- | ---: | ---: | ---: |
-| Xtreme | 0 | 24 | 19 |
-| Infinity | 3 | 55 | 44 |
+| Xtreme | 0 | 22 | 19 |
+| Infinity | 3 | 47 | 38 |
 
 These counts describe this launch distribution, with 5,500–8,500 RPM and 0–20° tilt. No frequency or outcome target is used by the solver. Neither the rates nor the detailed trajectories have been validated against real battles. The checks for momentum and collision energy apply to isolated impulses, not to positional corrections, scoring or the entire battle.
 
 ## Player tilt through contact
 
-The launch tilt and direction set the initial spin axis. A collision changes its turning rate according to the impulse, contact height and remaining spin. The axis keeps moving through the impact and any hop that follows. Later hits can increase, redirect or reduce the lean. The 35 ms response time and contact heights are model estimates.
+The launch tilt and direction set the initial spin axis. A collision changes its turning rate according to the impulse, contact height and remaining spin. The axis keeps moving through the impact and any hop that follows. Later hits can increase, redirect or reduce the lean. The solver accounts for the one-way stop in the ratchet when calculating the rebound. It solves the gear drive and wall reaction together so that an off-center drive impulse cannot push the contacting point back into the wall.
 
 ## Over finishes
 
@@ -68,7 +68,16 @@ The browser needs WebGL. The static files include the runtime dependencies. To r
 ```sh
 node verify.mjs
 node tools/test-live.mjs
+node tools/test-collisions.mjs
+node tools/test-rigid.mjs
+node tools/test-tail.mjs
 ```
+
+### What the collision checks establish
+
+The tests compare head-on impacts with the closed-form solution for unequal masses. They check reversed body order, torque direction above and below the center, and contact separation. Another 2,388 randomized closing impacts check conservation of linear and angular momentum, the restitution condition and the kinetic energy bound. An additional 2,394 blade and ratchet impacts check the actual contact speed after applying the joint constraint. A sweep of 1,323 gear contacts checks the post-impact normal speed at the tilted pitch circle.
+
+The restitution check compares the measured separation speed with the specified fraction of the closing speed. It verifies that the implementation honors the coefficient. It cannot tell us the coefficient for a physical part. Likewise, the model still treats escape beyond the outer guard away from a pocket as blocked.
 
 ### CPU checks
 

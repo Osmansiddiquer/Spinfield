@@ -1,3 +1,4 @@
+import {rigidModel} from './rigid.mjs'
 import {defaults,resolve} from './catalog.mjs'
 // SI throughout. Positive phase clockwise as seen from above. x right, z toward exit.
 export const PI=Math.PI, TAU=2*PI, dt=1/4800, fps=240, step=4800/fps, stride=10;
@@ -397,7 +398,7 @@ export function pocketDepth(gate,x,z){
 }
 // While a circular blade straddles the lip, its chord must fit between
 // both posts. A diagonal knockout need not keep a constant x coordinate.
-// The rigid-body Lab tracks the tip and blade center separately.
+// The rigid-body model tracks the tip and blade center separately.
 function bladeCenter(s){
  if(s.nx===undefined)return s
  const h=.024+s.offset
@@ -478,7 +479,7 @@ function boundary(s,t,events,resolveWall=null){
  }
  let norm=hypot(nx,nz/A);nx/=norm;nz/=A*norm
  let penetration=(r-wall)*S/norm+gear
- // Let Lab project its tilted gear onto the same stadium geometry.
+ // Project the tilted gear onto the same stadium geometry.
  let patch
  if(resolveWall){
   if(penetration<-.012){s.onRail=false;s.travel=0;return}
@@ -623,9 +624,12 @@ function stabilize(s){
 }
 // Both the live arena and the offline tools use the same fixed-step solver.
 // A round only acquires a result once it reaches a finish or the time limit.
-function createRound(config,seed,playerRules){
+// Live play, Lab, and CPU search share the same integration order.
+function createRound(config,seed,playerRules,model){
+ const advance=model?.move??move,impact=model?.collide??collide
  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
  const a=make(0,config[0],rand),b=make(1,config[1],rand),events=[],frames=[]
+ if(model){model.init(a,config[0]);model.init(b,config[1])}
  const limit=4800*150
  let k=0
  function record(){
@@ -638,13 +642,14 @@ function createRound(config,seed,playerRules){
   return [s.x,s.z,s.y,s.p,s.w,s.ux,s.uz,s.vx,s.vz,s.vy]
  }
  const round={frames,events,t:Infinity,advanceTo,currentPose}
+ if(model)round.rigid=true
  function advanceTo(seconds){
   if(Number.isFinite(round.t))return
   const target=Math.min(limit,Math.floor(seconds*4800))
   while(k<target){
    const t=++k*dt
-   move(a,t,events);move(b,t,events)
-   if(!a.out&&!b.out)collide(a,b,t,events)
+   advance(a,t,events);advance(b,t,events)
+   if(!a.out&&!b.out)impact(a,b,t,events)
    // A contact before both releases touch the stadium voids a Player round.
    const restart=playerRules&&(!a.touched||!b.touched)&&(a.firstContact!==null||!!a.out||!!b.out)
    if(!restart){
@@ -652,10 +657,11 @@ function createRound(config,seed,playerRules){
     if(!b.out&&b.w<=0){b.w=0;b.out='Spin'}
     stepLock(a,t,events);stepLock(b,t,events)
    }
-   if(arena.infinity&&k%step===0&&!a.out&&!b.out){stabilize(a);stabilize(b)}
+   if(!model&&arena.infinity&&k%step===0&&!a.out&&!b.out){stabilize(a);stabilize(b)}
    if(!config.quick&&(k%step===0||a.out||b.out||restart))record()
    if(a.out||b.out||restart||k===limit){
     Object.assign(round,adjudicate(a.out,b.out,restart),{firstContact:a.firstContact??null,peaks:[a.peak,b.peak],t})
+    if(!config.quick)followWinner(round,a,b,advance)
     if(restart)round.reason=a.firstContact!==null?'Early contact':'Early exit'
     round.selfExit=(round.finish==='Over'||round.finish==='Xtreme')&&round.firstContact===null
     return
@@ -675,21 +681,30 @@ export function adjudicate(left,right,restart=false){
 }
 
 export const playerMaxRPM=8500,playerMaxHeight=914.4 // 3 ft in millimetres
-export function startBattle(config,seed=1){
+function playerReleases(config){
  const releases=config.map(c=>{
   if(!Number.isSafeInteger(c.rpm)||c.rpm<1)throw RangeError('Invalid launch RPM')
   const height=c.height??14
   if(!Number.isFinite(height))throw RangeError('Invalid release height')
   return {...c,rpm:Math.min(c.rpm,playerMaxRPM),height:Math.max(0,Math.min(height,playerMaxHeight))}
  })
- return createRound(releases,seed,true)
+ releases.quick=config.quick
+ return releases
+}
+export function startBattle(config,seed=1){
+ return createRound(playerReleases(config),seed,true,rigidModel)
 }
 
 export function simulate(config,seed=1,playerRules=false){
- const battle=createRound(config,seed,playerRules)
+ return runModel(config,seed,playerRules,playerRules?rigidModel:null)
+}
+export function runModel(config,seed,playerRules,model){
+ const battle=createRound(playerRules?playerReleases(config):config,seed,playerRules,model)
  battle.advanceTo(150)
  const {advanceTo,currentPose,frames,...result}=battle
- return {...result,frames:new Float64Array(frames)}
+ const output={...result,frames:new Float64Array(frames)}
+ if(battle.survivor)Object.defineProperty(output,'survivor',{value:battle.survivor})
+ return output
 }
 
 export function score(result,ownRule=false){
@@ -697,6 +712,43 @@ export function score(result,ownRule=false){
  return {finish:result.finish,points:result.points}
 }
 
-// The Lab uses the same arena, part geometry, opening state and lock rules.
-// These helpers do not enable the Lab contact model for live Player rounds.
+// Shared geometry and part helpers for the rigid-body model.
 export {make,shape,support,boundary,passage}
+
+// After scoring, advance an independent copy of the surviving top. Neither
+// its subsequent motion nor its events can affect the result or match CSV.
+// Sample lazily so batch runs and the decision frame do no extra simulation.
+export const finishSeconds=3
+export function followWinner(result,a,b,advance){
+ if(result.winner<0)return result
+ const original=result.winner?b:a
+ let s,k=0
+ const path=[],events=[]
+ function capture(){
+  path.push([s.x,s.z,s.y,s.p,s.w,s.ux,s.uz,s.vx,s.vz,s.vy])
+ }
+ function survivor(age){
+  const sample=Math.min(finishSeconds,Math.max(0,age))*fps
+  if(!s){
+   s={...original,wall:original.wall?.slice(),flight:original.flight&&{...original.flight},
+    chain:original.chain&&{...original.chain},passage:original.passage&&{...original.passage}}
+   capture()
+  }
+  while(path.length<=Math.ceil(sample)){
+   for(let n=0;n<step&&!s.out;n++)advance(s,result.t+(++k)*dt,events)
+   capture()
+  }
+  const i=Math.floor(sample),a=path[i],b=path[Math.ceil(sample)]
+  return a.map((x,j)=>x+(sample-i)*(b[j]-x))
+ }
+ Object.defineProperty(result,'survivor',{value:survivor})
+ return result
+}
+
+// Run the finish in real time. Only the fraction of the crossing frame
+// before the decision uses the selected battle speed.
+export function frameTime(previous,elapsed,speed,finish){
+ if(previous>=finish)return previous+elapsed
+ const next=previous+elapsed*speed
+ return next<=finish?next:finish+(next-finish)/speed
+}

@@ -28,7 +28,7 @@ if(isMainThread){
    parentPort.postMessage([+infinity,...plans.map(plan=>{
     const cfg=[left,{...plan.launch,rpm:8400,speed:1.32}]
     cfg.quick=true
-    const r=simulate(cfg,seed)
+    const r=simulate(cfg,seed,true)
     return r.winner<0?.5:r.winner
    })])
   }

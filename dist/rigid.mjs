@@ -1,8 +1,8 @@
-// Laboratory solver. No time constant or prescribed return direction.
+// Player and Lab rigid-body solver. No time constant or prescribed return direction.
 import {resolve,defaults} from './catalog.mjs'
-import {rotor,drift,contact,solve,impulse,meshImpulse} from './dynamics.mjs'
-import {dt,step,arena,ground,groove,slope,floor,stockFloor,tractionAt,fit,make,shape,support,
- boundary,passage,stepLock,applyImpulse,adjudicate} from './physics.mjs'
+import {rotor,drift,contact,solve,impulse,meshImpulse,solveParts} from './dynamics.mjs'
+import {dt,arena,ground,groove,slope,floor,stockFloor,tractionAt,fit,shape,support,
+ boundary,passage,runModel,applyImpulse} from './physics.mjs'
 const {sin,cos,atan2,abs,min,max,sqrt,hypot}=Math
 const gradient={x:0,z:0}
 
@@ -15,7 +15,7 @@ function collideAt(a,b,A,B,px,py,pz,nx,ny,nz,t,events){
    py-ground(s.x,s.z)-s.y-s.height*s.ny,pz-s.z-s.height*s.nz,part.w,part.I)
  }
  rim(left,a,A);rim(right,b,B)
- const j=solve(left,right,nx,ny,nz,.36,.095)
+ const j=solveParts(left,right,A.ring,B.ring,nx,ny,nz,.36,.095)
  if(!j)return
  const la=impulse(left),lb=impulse(right)
  applyImpulse(a,A.ring,la,t);applyImpulse(b,B.ring,lb,t)
@@ -120,19 +120,16 @@ export function railImpulse(s,t,events,nx,nz,patch,rack){
  const closing=wall.vx*nx+wall.vz*nz
  // With no compressive contact there is no rack traction. The rack
  // cannot pull a departing gear back, even when their heights overlap.
- const j=solve(wall,null,-nx,0,-nz,overlap?0:rack.bounce,0)
- if(j)s.w+=impulse(wall)/s.I
- if(!overlap||!j){
+ if(!overlap||closing<=0){
+  if(solve(wall,null,-nx,0,-nz,rack.bounce,0))s.w+=impulse(wall)/s.I
   s.onRail=false;s.travel=0;return
  }
- contact(wall,s,x,y,z)
- // The flank widens from .56 to .86 mm over 1.60 mm of tooth depth.
- // Its slope bounds the tangential load for a compressive normal impulse.
- const slip=wall.vx*nz-wall.vz*nx
- const budget=min(j*1.60/.30,fraction*s.mass*(rack.traction*dt+rack.coupling*closing))
- const jt=meshImpulse(wall,nz,-nx,budget)
- if(!jt)return
+ // The modeled flank widens from .56 to .86 mm over 1.60 mm.
+ const budget=fraction*s.mass*(rack.traction*dt+rack.coupling*closing)
+ const j=meshImpulse(wall,nx,nz,budget,1.60/.30)
+ const {slip,tangent:jt}=wall
  s.w+=impulse(wall)/s.I
+ if(!jt)return
  if(s.wall[3]===null){
   s.wall[3]=t
   s.wall[4]={overlap,slip,tilt:atan2(s.nx*nx+s.nz*nz,s.ny),normal:j,tangent:jt}
@@ -235,36 +232,13 @@ export function move(s,t,events){
  if(!s.out&&(s.w<=0||s.grounded&&u>.84)){s.w=0;s.out='Spin'}
 }
 
+export const rigidModel={
+ init(s,config){
+  const model=resolve(config.build||defaults[s.i])
+  Object.assign(s,rotor(model,s.ux,s.uz),{grounded:false,resolvePosts})
+ },
+ move,collide
+}
 export function rigidBattle(config,seed=1,playerRules=false){
- const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
- const [a,b]=config.map((c,i)=>{
-  const s=make(i,c,rand)
-  return Object.assign(s,rotor(resolve(c.build||defaults[i]),s.ux,s.uz),{grounded:false,resolvePosts})
- })
- const frames=[],events=[]
- function record(){
-  for(const s of [a,b])frames.push(s.x,s.z,s.y,s.p,s.w,s.ux,s.uz,s.vx,s.vz,s.vy)
- }
- record()
- let k=0
- while(k<4800*150){
-  const t=++k*dt
-  move(a,t,events);move(b,t,events)
-  if(!a.out&&!b.out)collide(a,b,t,events)
-  if(playerRules&&(!a.touched||!b.touched)&&(a.firstContact!==null||a.out||b.out)){
-   if(!config.quick)record()
-   return {...adjudicate('','',true),t,reason:a.firstContact!==null?'Early contact':'Early exit',
-    events,frames:new Float64Array(frames),firstContact:a.firstContact,selfExit:false,rigid:true}
-  }
-  for(const s of [a,b]){
-   if(!s.out&&s.w<=0){s.w=0;s.out='Spin'}
-   stepLock(s,t,events)
-  }
-  if(!config.quick&&(k%step===0||a.out||b.out))record()
-  if(a.out||b.out)break
- }
- const result=adjudicate(a.out,b.out)
- const selfExit=['Over','Xtreme'].includes(result.finish)&&a.firstContact===null
- return {...result,selfExit,t:k*dt,firstContact:a.firstContact,peaks:[a.peak,b.peak],
-  frames:new Float64Array(frames),events,rigid:true}
+ return runModel(config,seed,playerRules,rigidModel)
 }

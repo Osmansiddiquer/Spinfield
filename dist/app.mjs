@@ -1,3 +1,4 @@
+import {finishSeconds,frameTime} from './physics.mjs'
 import {rigidBattle} from './rigid.mjs'
 import {randomPair,planLaunch,readLaunch} from './opponent.mjs'
 import {battleSound} from './sound.mjs'
@@ -383,8 +384,9 @@ function launchRound(){
 }
 function stepBattle(ms){
  const first=bout.events.length,frame=bout.frames.length
- now+=max(0,(ms-last)/1000)*rate
- bout.advanceTo(now)
+ const elapsed=max(0,(ms-last)/1000)
+ bout.advanceTo(now+elapsed*rate)
+ now=frameTime(now,elapsed,rate,bout.t)
  for(let j=first;j<bout.events.length;j++){
   const e=bout.events[j]
   if(e[1]==='Lock')bout.traces[e[2]].push({t:e[0],q:e[3]})
@@ -394,6 +396,10 @@ function stepBattle(ms){
   if(hypot(bout.frames[k],bout.frames[k+1])>bout.speedScale){setSpeedScale();break}
  }
  draw=true
+ if(now>=bout.t&&bout.finish!=='Restart'){
+  $('#state').textContent='FINISH'
+  launch.querySelector('span').textContent='Finish'
+ }
  if(now>=duration()){
   if(cpu&&bout.finish==='Restart')forgetRound()
   now=duration();playing=false;field()
@@ -415,7 +421,7 @@ const field=()=>{
 }
 function duration(){
  if(!bout)return Infinity
- return bout.t+(bout.finishes?.includes('Burst')?1:bout.finishes?.includes('Spin')?.72:.33)
+ return bout.t+(bout.finish==='Restart'?.33:finishSeconds)
 }
 function reset(){
  if(playing&&bout?.advanceTo)return
@@ -552,6 +558,7 @@ dialog.onclick=e=>{if(e.target===dialog){let r=dialog.getBoundingClientRect();if
 dialog.onclose=()=>{++trialVersion;inspecting=-1;area.append(renderer.domElement);draw=true}
 function sample(i,t){
  if(!bout){let c=getConfig()[i];return [c.x/1000,c.z/1000,placing?0:c.height/1000,i?.23:-.5,c.rpm*TAU/60,...lean(i,c),0,0,0]}
+ if(t>bout.t&&i===bout.winner&&bout.survivor)return bout.survivor(t-bout.t)
  // At the live edge the next sample does not exist yet.
  if(bout.currentPose&&t===now)return bout.currentPose(i)
  if(bout.advanceTo&&t*fps>=bout.frames.length/20-1){
@@ -577,8 +584,9 @@ function update(i){
  if(lock)ratchet.rotation.y=bit.rotation.y=lock.q
  const tail=end?duration()-bout.t:0
  const progress=end?clamp(end/tail):0
- const visualSpin=w*(1-progress**3)
- if(end&&!fall){
+ const continuing=end&&bout.survivor&&bout.winner===i
+ const visualSpin=continuing?w:w*(1-progress**3)
+ if(end&&!fall&&!continuing){
   p+=w*end*(1-progress**3/4)
   const drift=.04*(1-Math.exp(-end/.04))
   x+=vx*drift;z+=vz*drift
@@ -631,7 +639,7 @@ function update(i){
  g.position.set(x*1000,y*1000+(bout?.rigid&&!end?h*1000:max(0,h*1000)+max(0,24*sin(len)-20*cos(len))),z*1000)
  const halo=halos[i];halo.visible=arena.size>1&&mode!==2&&!placing&&!fall
  halo.scale.setScalar(25+arena.size*5);halo.position.copy(g.position);halo.position.y+=23;halo.rotation.x=-PI/2
- let spin=spins[i];spin.visible=playing&&visualSpin*rate>190&&!fall
+ let spin=spins[i];spin.visible=playing&&visualSpin*(end?1:rate)>190&&!fall
  g.visible=!spin.visible;spin.position.copy(g.position);spin.quaternion.copy(g.quaternion)
  sh.position.set(x*1000,.58,z*1000)
  let attr=sh.geometry.attributes.position
@@ -772,7 +780,7 @@ $('#data').onclick=()=>{
 }
 function tick(ms){
  if(playing&&simple)stepBattle(ms)
- else if(playing){now=min(duration(),now+max(0,min(.1,(ms-last)/1000))*rate);draw=true;if(now>=playLength()){if(looping)now=0;else{playing=false;field()}}}
+ else if(playing){now=min(duration(),frameTime(now,max(0,(ms-last)/1000),rate,bout.t));draw=true;if(now>=bout.t)$('#state').textContent='FINISH';if(now>=playLength()){if(looping)now=0;else{playing=false;field()}}}
  last=ms
  if(draw){render();audio.update({bout,now,playing,rate,placing});draw=false}
  requestAnimationFrame(tick)
@@ -964,7 +972,7 @@ function recordOpening(left){
  if($('#difficulty').selectedIndex!==2||typeof Worker==='undefined')return
  // Search for replies for the following round only.
  let worker
- try{worker=new Worker(new URL('./counter.mjs?live=3',import.meta.url),{type:'module'})}
+ try{worker=new Worker(new URL('./counter.mjs?live=10',import.meta.url),{type:'module'})}
  catch{return} // Keep the guide policy if this browser blocks workers.
  analysisWorker=worker
  worker.onmessage=e=>{if(analysisWorker===worker)replies=e.data}
