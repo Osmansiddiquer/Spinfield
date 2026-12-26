@@ -37,7 +37,9 @@ Floor contact uses slip at the contact point. The tilted gear's pitch cylinder m
 
 An Over attempt can strike a post and continue or rebound. The two posts bound a finite opening. The tray has its own floor. The model ends a round when the whole blade clears the mouth, assuming it cannot return after that. It does not simulate a bounce back from deep inside a pocket.
 
-In the rigid model a Spin finish can mean exhausted spin or a grounded tilt beyond 0.84 radians (about 48°). The solver stores zero spin at elimination. The Lab marks tip-overs, shows a brief residual roll from the previous recorded sample, and eases the winner and music to a stop over three real seconds. These are presentation effects after scoring. The match data remains unchanged.
+In the rigid model a Spin finish can mean exhausted spin or a grounded tilt beyond 0.84 radians (about 48°). The solver stores zero spin at elimination. This tilt cutoff is an approximation. The [official rules](https://beyblade.takaratomy.co.jp/beyblade-x/_image/regulation_en.pdf) require the original spin to stop. In Spinfield the label **Tip-over** identifies the tilt cutoff. After scoring, an independent body uses the last recorded spin and estimated axis velocity to roll, skid or rock back upright against the bowl. Circular sections approximate the tip, ratchet and blade. The guard and rolling resistance are estimates. The motion and music ease to a stop in three real seconds. This presentation cannot change the score.
+
+Run `node tools/test-roll.mjs` to compare all 132 ordered stock pairings per stadium with identical launch conditions across models. In these trials the rigid model had 45 Xtreme and 44 Infinity Spin finishes whose preceding recorded speed exceeded 3,000 RPM. Classic had zero. These are simulation diagnostics. Real-world rates remain unverified.
 
 ### Reproducing the checks
 
