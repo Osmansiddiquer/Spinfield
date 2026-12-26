@@ -3,16 +3,30 @@
 import {arena,ground,floor,stockFloor} from './physics.mjs'
 import {contact,solve,impulse} from './dynamics.mjs'
 const {abs,hypot,sqrt,max}=Math
-let size,inf,faces=[]
+// Heights are local metres above the shell before the bowl-depth lift.
+// Keep panel feet on their mounts. At stock steepness the roof and lip
+// scale exactly with the diameter. Changing grade moves the shell as one.
+export function coverTransform(size,part){
+ const pivot=stockFloor(.19)
+ const [base,top]=part==='ends'?[.028,.104]:part==='infinity'?[.026,.105]:
+  part==='xtreme'?[.022,.107]:[pivot,.113]
+ const scale=1+(size-1)*(top-pivot)/(top-base)
+ return {scale,offset:base*(1-scale)}
+}
+let size,inf,faces=[],lipTop,roof
 function build(){
  size=arena.size;inf=arena.infinity;faces=[]
+ let transform=coverTransform(size,inf?'infinity':'xtreme')
+ const lip=coverTransform(size,'lip')
+ lipTop=(inf?.113:.107)*lip.scale+lip.offset
+ roof=lipTop+.001*size
  const sx=size*.001,sz=sx*arena.aspect
  function panel(x,z,X,Z,x1,z1,X1,Z1,lo,hi){
   const dx=(X-x)*sx,dz=(Z-z)*sz,width=hypot(dx,dz)
   const tx=dx/width,tz=dz/width
   let nx=tz,nz=-tx
   if(nx*x*sx+nz*z*sz<0){nx=-nx;nz=-nz}
-  const y=lo*.001,h=(hi-lo)*.001
+  const y=lo*.001*transform.scale+transform.offset,h=(hi-lo)*.001*transform.scale
   const run=nx*sx*(x1-x)+nz*sz*(z1-z)
   const d=hypot(run,h),ny=-run/d
   nx*=h/d;nz*=h/d
@@ -32,6 +46,7 @@ function build(){
    panel(a*x,a*z,a*X,a*Z,b*x,b*z,b*X,b*Z,lo,hi)
   }
  }
+ transform=coverTransform(size,'ends')
  if(inf)for(const sign of [-1,1]){
   const ends=[[173,240,28],[164,215,64],[134,167,98],[90,126,104]]
   for(let j=1;j<ends.length;j++){
@@ -45,8 +60,8 @@ function build(){
 // plane, including the inside corner and underside of the opening.
 function opening(s,x,y,z){
  const R=hypot(x,z),inner=(arena.infinity?.154:.159)*arena.size
- const top=arena.infinity?.113:.107
- if(y<top-.040||y>top+.034||R<inner-.032||R>inner+.023*arena.size+.032)return
+ const top=lipTop
+ if(y<top-.007*size-.033||y>roof+.033||R<inner-.032||R>inner+.023*arena.size+.032)return
  const X=x/R,Z=z/R,radial=X*s.nx+Z*s.nz
  let depth=Infinity,angle,ring
  // The support distance along n depends on the axle projection.
@@ -54,7 +69,7 @@ function opening(s,x,y,z){
  function test(t){
   const u=Math.cos(t),v=Math.sin(t),dot=u*radial+v*s.ny,k=sqrt(max(0,1-dot*dot))
   const d=u*(R-inner)+v*(y-top)
-   -Math.min(-.007*v,0,.004*arena.size*u+.001*v,.023*arena.size*u-.005*v)
+   -size*Math.min(-.007*v,0,.004*u+.001*v,.023*u-.005*v)
   let reach=-Infinity,best
   for(const section of s.rings){
    const p=(section[0]-s.height)*dot+section[1]*k
@@ -86,7 +101,7 @@ export function coverContact(s,t,events){
  const lift=arena.depth*floor(.19)-stockFloor(.19)
  const y=ground(s.x,s.z)+s.y+H*s.ny-lift
  const rx=abs(x)/arena.size,rz=abs(z)/(arena.size*arena.aspect)
- const roof=arena.infinity?.114:.108
+ if(size!==arena.size||inf!==arena.infinity)build()
  const edge=y>.066?opening(s,x,y,z):null
  // A shot through the open top can fall back in. Only an assembly
  // clearing the outer perimeter is a non-scoring out-of-stadium exit.
@@ -100,7 +115,6 @@ export function coverContact(s,t,events){
   s.aboveCover=false
  }
  if(!edge&&(y<.039||y>roof+.032||max(rx,rz)<.126-.032/arena.size))return false
- if(size!==arena.size||inf!==arena.infinity)build()
  let depth=edge?.depth??0,hit=edge
  for(const f of faces){
   if(y<f.y-.032||y>f.y+f.h+.032)continue
