@@ -2,7 +2,7 @@
 
 **[Play Spinfield on GitHub Pages](https://osmansiddiquer.github.io/Spinfield/)**
 
-Spinfield is a 3D spinning-top simulator. Choose Xtreme or Infinity, set your launch and battle in real time.
+Spinfield is a 3D spinning-top simulator. Choose Xtreme or Infinity, set your launch and launch a live battle. The default speed is **0.5×**. Choose any of the five speeds from 0.1× to 2× during play.
 
 ## Play
 
@@ -11,6 +11,16 @@ The public site opens in Player mode with two different random stock Beys. **Shu
 - **2P** lets two people set up their launches on one device. Each player can adjust RPM, tilt, release speed, placement and aim.
 - **CPU** puts you on the left as P1. Choose a difficulty on the right and press **Launch**. The CPU keeps its launch private until the battle starts.
 - **Lab** is available in the local build on `main`. Review replays, customize parts, stadium geometry, traction and rail grip, run batches, or explore the Guide. Try **Examples → Infinite Dash** to inspect the rail returns in slow motion.
+
+## Flower launch
+
+Pick Dran Sword, Shark Edge, Phoenix Wing or Dran Buster. Open **Placement & aim → Flower launch**. The colored line shows the tip’s first 3.8 simulated seconds by itself. **Done** keeps the settings. The actual battle starts from those settings and collisions can change the path.
+
+A tilted flat tip touches the floor off its spin axis. Friction at that point redirects the Bey while the sloped floor guides it back downhill. A fast, wide tip tends to build sideways speed and run out to the rail. These presets use 1,600–1,800 RPM to trade power and stamina for repeated passes through the center. They are specific to the simulated stock builds and bowls.
+
+## Over finishes
+
+A Bey must clear the rail, pass between the side posts and cross the diagonal mouth of the pocket by its full radius. The side entrances use the same coordinates as the visible trays. A direct exit after stadium contact counts even without an earlier clash. In Player mode, a collision or exit before both Beys have touched the stadium calls for a fresh launch.
 
 ## How the CPU plays
 
@@ -49,7 +59,7 @@ Run `node tools/test-cpu.mjs` for roster and launch checks. Use `node tools/chec
 
 A hit can turn the ratchet relative to the blade. A partial slip can spring back. If the lock opens, the solver tracks the gap between the blade and the lower assembly. The opponent earns two points when the parts separate. A finish on an earlier physics step takes precedence. Opposing finishes on the same step give a scoreless draw. In Player mode, contact before both Beys touch the stadium calls for a fresh launch. See the [official rules](https://beyblade.takaratomy.co.jp/beyblade-x/_image/regulation.pdf).
 
-The 25° lock travel, 1 mm clearance and fraction of spring energy driving separation are estimates. The model keeps the bit attached to the ratchet. Independent bit ejection and real-world burst rates remain unverified. Motion after the decision illustrates the finish and has no effect on scoring.
+[Measured part masses](https://www.beybase.com/beyblade-part-weights-database/) and [small-sample burst tests](https://www.beybase.com/bx-15-leon-claw-beyblade-review/) are available. Those tests report outcomes rather than a torque curve. The 25° lock travel, 1 mm clearance and fraction of spring energy driving separation are estimates. The model keeps the bit attached to the ratchet. Independent bit ejection and real-world burst rates remain unverified. Motion after the decision illustrates the finish and has no effect on scoring.
 
 ## Model and assets
 

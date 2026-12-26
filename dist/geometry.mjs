@@ -1,6 +1,6 @@
 import {frontWall} from './finish.mjs'
 import * as T from './three.module.min.js'
-import {specs,TAU,PI,sweep,infinityReturn,trimAngle,cx,cz,bend,rail,floor,stockFloor,transition,arena,groove,grooveDepth,tractionAt,liftAt} from './physics.mjs'
+import {overLip,specs,TAU,PI,sweep,infinityReturn,trimAngle,cx,cz,bend,rail,floor,stockFloor,transition,arena,groove,grooveDepth,tractionAt,liftAt} from './physics.mjs'
 const {cos,sin,abs,pow,sqrt,min,max}=Math;
 const v=(x,y,z)=>new T.Vector3(x,y,z)
 const group=(g)=>{let b=new T.Group();g?.add(b);return b}
@@ -135,6 +135,35 @@ function lowerAssembly(ratchet,bit,s){
   }
  }
 }
+// Bake static details in the part's local space. The sharp model is needed
+// during spin-down, so keep its draw count close to the fast rotor's.
+function batchPart(part){
+ part.updateWorldMatrix(true,true)
+ const groups=new Map(),inverse=part.matrixWorld.clone().invert()
+ part.traverse(o=>{
+  if(!o.isMesh||o.material.map||o.material.transparent||!o.material.isShaderMaterial)return
+  if(!groups.has(o.material))groups.set(o.material,[])
+  groups.get(o.material).push(o)
+ })
+ for(const [mat,items] of groups){
+  if(items.length<2)continue
+  const xyz=[],normal=[],indices=[]
+  for(const o of items){
+   const g=o.geometry,base=xyz.length/3
+   g.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,o.matrixWorld))
+   for(const a of g.attributes.position.array)xyz.push(a)
+   for(const a of g.attributes.normal.array)normal.push(a)
+   if(g.index)for(const j of g.index.array)indices.push(base+j)
+   else for(let j=0;j<g.attributes.position.count;j++)indices.push(base+j)
+   o.removeFromParent();g.dispose()
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+  g.setAttribute('normal',new T.Float32BufferAttribute(normal,3))
+  g.setIndex(indices)
+  mesh(part,g,mat)
+ }
+}
 export function top(i,s=specs[i]){
  const g=group(),blade=group(g),ratchet=group(g),bit=group(g)
  const {color,light,id,sku}=s.blade
@@ -199,6 +228,7 @@ export function top(i,s=specs[i]){
    }
   }
  }
+ for(const part of [blade,ratchet,bit])batchPart(part)
  g.userData={blade,ratchet,bit};return g
 }
 const base=[[ -146,-215],[146,-215],[222,-139],[222,177],[184,215],[121,215],[101,197],[-101,197],[-121,215],[-184,215],[-222,177],[-222,-139]]
@@ -415,7 +445,7 @@ function infinityBowl(){
  for(let sign of [-1,1]){
   let end=group(g);end.rotation.y=sign>0?0:PI
   for(let k of [-1,1]){
-   chamber(end,[[88,167],[158,112],[188,118],[189,191],[174,211],[121,211],[100,194]].map(([x,z])=>[k*x,z]),26)
+   chamber(end,[...overLip(true),[188,118],[189,191],[174,211],[121,211],[100,194]].map(([x,z])=>[k*x,z]),26)
    let f=group(end);f.position.set(k*188,33,193)
    box(f,dark,0,0,0,27,8,32);box(f,black,0,5,0,18,5,21)
    for(let m=-1;m<=1;m++)box(f,steel,m*4,8,0,.7,.8,11)
@@ -445,7 +475,7 @@ export function stadium(inf=false){
  radial(g,[[182,12],[192,25],[196,29],[204,24],[208,22]],white,192)
  dish(g);track(g);lip(g,false)
  for(let k of [-1,1]){
-  chamber(g,[[95,162],[157,111],[194,113],[207,134],[207,167],[175,202],[126,202]].map(([x,z])=>[k*x,z]),27.3)
+  chamber(g,[...overLip(false),[194,113],[207,134],[207,167],[175,202],[126,202]].map(([x,z])=>[k*x,z]),27.3)
   let mount=group(g);mount.position.set(k*128,0,-178);mount.rotation.y=-k*.54
   box(mount,steel,0,29,0,33,4,21);box(mount,black,0,32,0,27,5,16)
   for(let z of [-4,0,4])box(mount,dark,0,35,z,22,1,1.2)
