@@ -8,9 +8,18 @@ Spinfield is a 3D spinning-top simulator. Choose Xtreme or Infinity, set your la
 
 The public site opens in Player mode with two different random stock Beys. **Shuffle** redraws both. **Pick Bey** lets you choose from the 12 stock combinations. The finish locks the score and match clock. The arena stays active for three seconds of real time before the controls return. The surviving Bey continues independently, with the eliminated Bey and loose pieces excluded from subsequent contacts. Keep your previous settings or edit them, then press **Launch** to start the next round. Both sides are limited to **8,500 RPM** and a **3 ft (914.4 mm)** release height above the local floor.
 
+- **Friend** starts a private online series. Choose a stadium, click **Create link**, then **Copy link** and send it to one friend. Keep the tab open. Your friend clicks **Join series**. Each player sees the other’s Bey and can change their own Bey and launch before each game. Press **Ready** to commit, or **Unlock** to edit while waiting.
 - **2P** lets two people set up their launches on one device. Each player can adjust RPM, tilt, release speed, placement and aim.
 - **CPU** puts you on the left as P1. Choose a difficulty on the right and press **Launch**. The CPU keeps its launch private until the battle starts.
 - **[Lab](https://spinfield-x-lab-74.prosperouscello32.chatgpt.site/lab/#lab)** is also available locally on `main`. Review replays, customize parts, stadium geometry, traction and rail grip, run batches, or explore the Guide. Try **Examples → Infinite Dash** to inspect the rail returns in slow motion.
+
+### Online series
+
+Each decisive game counts as one win regardless of finish type. Six wins take the series. A 5–5 split is a tie. Draws, restarts and overlapping placements repeat the game. Refresh the same tab to resume. Leaving closes the room, and invitations expire six hours after creation.
+
+GitHub Pages serves the Player interface. The Spinfield Lab server stores two seats, selected builds, current releases and the score. It withholds the other launch until both players commit. Both browsers then receive the releases and a common seed to simulate the battle live. The interface hides the opposing settings. If the two winner reports disagree, the game repeats without a point. This is for friendly games and relies on both players reporting the result.
+
+Run `node --test rooms/test.mjs` with Node 22.13+ for room tests. For local development, serve the files in `dist/` and route `/api/*` on the same origin to `node rooms/dev.mjs` on port 9797. The deployed Worker uses `handleRooms` from `rooms/api.mjs` and a D1 binding named `DB` with the migration in `rooms/0000_rooms.sql`.
 
 ## Petal Flat · Lab prototype
 
@@ -33,6 +42,10 @@ Open [the physics Lab](https://spinfield-x-lab-74.prosperouscello32.chatgpt.site
 
 The rigid-body model treats each assembled top as an axisymmetric rotor with an internal ratchet degree of freedom. It estimates the center of mass and transverse moment of inertia from component masses and heights. A contact impulse **J** at offset **r** changes angular momentum by **r × J**. The orientation stays continuous. Between impulses the axis rotates about angular momentum at a rate determined by transverse inertia. The model has no specified time for tilt to recover.
 
+The solver rotates the blade and ratchet hulls separately and samples the bowl under their support vertices. A protruding lobe can strike as it rotates. A receding one receives no impulse. Supports within 0.01 mm of the deepest point can share the load with each other or the tip. Each impulse acts on the part that made contact and respects the ratchet stop. The gear and Disc Ball skirt use circular approximations. Rolling resistance uses estimated deformation lengths of 0.05 mm for the blade and 0.12 mm for the lower body.
+
+Run `node tools/test-floor.mjs` to compare hull support with the detailed mesh, check impact direction and energy, and test simultaneous support and both stadium sizes. After changing the geometry, regenerate the hulls with `python tools/build-floor.py` using SciPy. Convex hulls are exact for the sampled vertices on a plane. A curved surface or a groove can touch between vertices. The drawn parts are estimates of real products.
+
 Floor contact uses slip at the contact point. The tilted gear's pitch cylinder must intersect the vertical range of the rack teeth under compression to transmit drive. The impulse acts off center and can change tilt. The dimensions follow the rendered proxies. Contact uses an averaged tooth surface, so individual tooth phase, local flex, wear and skips are unresolved. The collision search samples horizontal directions and approximates vertical overlap. Restitution, friction, rolling loss, rack coupling and spin stoppage remain estimates. The rigid-body solver omits the scripted rail-release kicks or the special hop from Classic.
 
 An Over attempt can strike a post and continue or rebound. The two posts bound a finite opening. The tray has its own floor. The model ends a round when the whole blade clears the mouth, assuming it cannot return after that. It does not simulate a bounce back from deep inside a pocket.
@@ -52,6 +65,8 @@ The model checks the low side of the blade against the rail and uses the tilted 
 Run `node tools/test-rigid.mjs` for free rotation, isolated impulses, rail engagement, repeatability and pocket checks. Run `node tools/test-roll.mjs 264` for contact, recovery, precession and two passes over all 132 ordered pairs of different stock builds per stadium. The launch range is 5,500–8,500 RPM with 0–20° tilt. Each stadium also has a separate 55° recovery test.
 
 In a controlled test on a flat, frictionless surface with a point tip at 12° lean, the measured precession over one second differed by at most 0.66% from the integral of the [fast-top estimate](https://openstax.org/books/university-physics-volume-1/pages/11-4-precession-of-a-gyroscope) mgℓ/(Iω) at 2,500, 4,000, 6,000 and 8,000 RPM. That comparison tests gyroscopic motion in a simple limit. It cannot establish the accuracy of a collision or exit rate.
+
+The following results predate the rotating blade and ratchet hulls. They compare the earlier circular rim model to its predecessor.
 
 | Stadium | Release | Spin | Over | Xtreme | Burst | Outside restart | Early restart |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -82,7 +97,7 @@ A Bey must clear the rail, pass between the side posts and cross the diagonal mo
 
 The CPU commits to a launch when you press **Launch**. Try changing your approach after it learns a pattern. The simulator applies the same physics and scoring to both players.
 
-Skilled and Expert rank 24 openings using **9,216 simulated battles** with the live rim and guard solver. Each of the 12 stock Beys tries every opening against 16 opponent releases in each stadium. In a trial every candidate faces the same release and starting blade angles. Wins are worth four plus the finish points, losses cost the same, draws score zero and restarts cost three in the ranking. The ranking gives more weight to trials with the same stock build, bit type and opponent type. Expert also accounts for the last observed opening.
+Skilled and Expert rank 24 openings using **9,216 simulated battles** with the earlier rim and guard solver. The live search uses the current floor model. Each of the 12 stock Beys tries every opening against 16 opponent releases in each stadium. In a trial every candidate faces the same release and starting blade angles. Wins are worth four plus the finish points, losses cost the same, draws score zero and restarts cost three in the ranking. The ranking gives more weight to trials with the same stock build, bit type and opponent type. Expert also accounts for the last observed opening.
 
 Expert runs a background search with independent starting angles. It reports a first pass after six candidates, tests the remaining legal candidates, then narrows the field to eight and finally four. When two releases are available it checks the older one in two of seven passes. A new round uses the latest completed ranking, with the trained policy available immediately. The CPU checks the current launch position only for overlap. It cannot see your next aim, tilt, speed or the battle seed. A change of stadium or Bey clears its memory.
 

@@ -19,7 +19,7 @@ assert.throws(()=>startBattle([{...pair[0],height:NaN},pair[1]]),RangeError)
 
 for(const infinity of [false,true]){
  configure(infinity)
- const burstSeed=infinity?31:11
+ const burstSeed=infinity?4:11
  const approach=direct(infinity?2.5:3)
  for(const seed of [1,18,73,12345,burstSeed]){
   const live=startBattle(approach,seed)
@@ -112,7 +112,7 @@ for(const inf of [false,true]){
   low.advanceTo(.075)
   assert.ok(!low.events.some(e=>e[1]==='Entry'&&e[3]==='Over'))
  }
- const burst=startBattle(direct(inf?2.5:3),inf?31:11)
+ const burst=startBattle(direct(inf?2.5:3),inf?4:11)
  burst.advanceTo(150)
  const [, ,i,,, ,split]=burst.events.find(e=>e[1]==='Burst')
  const motion=burstMotion(burst.currentPose(i),specs[i],split,joint.travel)
@@ -120,7 +120,7 @@ for(const inf of [false,true]){
  for(const path of motion.paths){
   for(let k=0;k<=240;k++)assert.ok(piecePose(path,k/240).every(Number.isFinite))
  }
- const spin=startBattle(direct(inf?2.5:3),inf?4:1)
+ const spin=startBattle(direct(inf?2.5:3),1)
  spin.advanceTo(150)
  assert.equal(spin.finish,'Spin')
  const loser=1-spin.winner,terminal=spin.currentPose(loser)

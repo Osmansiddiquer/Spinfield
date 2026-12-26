@@ -123,12 +123,12 @@ function againstStop(c,ring){
  return (ring?-cw:cw)<0
 }
 export function solveParts(a,b,ringA,ringB,x,y,z,e,mu){
- const ia=a.I,ib=b.I
- const seatA=a.s.q===0&&a.s.dq===0,seatB=b.s.q===0&&b.s.dq===0
+ const ia=a.I,ib=b?.I
+ const seatA=a.s.q===0&&a.s.dq===0,seatB=b&&b.s.q===0&&b.s.dq===0
  for(let mask=0;mask<4;mask++){
   if((mask&1&&!seatA)||(mask&2&&!seatB))continue
   a.I=mask&1?a.s.I:ia
-  b.I=mask&2?b.s.I:ib
+  if(b)b.I=mask&2?b.s.I:ib
   const j=solve(a,b,x,y,z,e,mu)
   if(!j)return 0
   if(seatA&&againstStop(a,ringA)!==!!(mask&1))continue
@@ -137,7 +137,7 @@ export function solveParts(a,b,ringA,ringB,x,y,z,e,mu){
  }
  // In a degenerate simultaneous contact, a frictionless normal solve
  // has a unique torque sign independent of the effective inertia.
- a.I=ia;b.I=ib
+ a.I=ia;if(b)b.I=ib
  solve(a,b,x,y,z,e,0)
  if(seatA&&againstStop(a,ringA))a.I=a.s.I
  if(seatB&&againstStop(b,ringB))b.I=b.s.I

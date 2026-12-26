@@ -133,7 +133,7 @@ console.log('Both stadiums passed. All six Over pockets and Player early exits t
 // between the two posts and exposed a missing tray floor.
 const {blades}=await import('../dist/catalog.mjs')
 configure(false)
-for(const index of [12,211]){
+for(const index of [1,12,211]){
  let seed=Math.imul(index+137,2654435761)>>>0
  const u=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
  const keys=[index%12,(index%12+1+Math.floor(index/12)%11)%12]
@@ -141,7 +141,7 @@ for(const index of [12,211]){
   bearing:360*u(),speed:1.2*u(),down:.45*u(),height:10+30*u(),
   rpm:Math.round(5500+3000*u()),tilt:20*u(),tiltDir:360*u()}))
  const result=rigidBattle(cfg,seed,true)
- if(index===12){
+ if(index===1){
   assert.ok(result.events.some(e=>e[1]==='Post'))
   assert.ok(result.events.some(e=>e[1]==='Return'))
  }

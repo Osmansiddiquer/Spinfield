@@ -1,5 +1,5 @@
 import {coverContact} from './cover.mjs'
-import {bodyPatch,rimImpulse,initRings} from './roll.mjs'
+import {floorPatches,supportFloor,initRings} from './roll.mjs'
 // Player and Lab rigid-body solver. No time constant or prescribed return direction.
 import {resolve,defaults} from './catalog.mjs'
 import {rotor,drift,contact,solve,impulse,meshImpulse,solveParts} from './dynamics.mjs'
@@ -237,6 +237,9 @@ export function move(s,t,events){
  // recover the bit position after the axis rotates, including in flight.
  const h=s.height,X=s.nx,Y=s.ny,Z=s.nz,alt=ground(s.x,s.z)+s.y
  drift(s,dt)
+ // Phase in the shortest-rotation frame used by the 3D renderer.
+ // The correction removes the frame rotation as the axis precesses.
+ s.p+=s.w*dt+(s.nz*X-s.nx*Z)/max(1e-12,1+s.ny)
  s.vy-=9.81*dt
  s.x+=s.vx*dt+h*(X-s.nx);s.z+=s.vz*dt+h*(Z-s.nz)
  s.y=alt+(s.vy+4.905*dt)*dt+h*(Y-s.ny)-ground(s.x,s.z)
@@ -251,10 +254,11 @@ export function move(s,t,events){
  // Once the body can reach the surface it competes with the tip
  // for support. The broad phase only skips rings with ample clearance.
  const tray=inTray?bed:null
- const rim=s.y<surface+.055&&(u>.20||r>.113*S||arena.pattern||D/S>1.1||s.bit.id.startsWith('G'))
-  ?bodyPatch(s,tray):null
+ const patches=s.y<surface+.055&&(u>.20||r>.113*S||arena.pattern||D/S>1.1||s.bit.id.startsWith('G'))
+  ?floorPatches(s,tray,ground(s.x,s.z)+s.y-.00001):null
+ const rim=patches?.[0]
  const rimLevel=rim?rim.height-ground(s.x,s.z):-Infinity
- const grounded=s.grounded
+ const grounded=s.grounded,wasOnRim=s.onRim
  s.onRim=false
  if(s.y<surface+.005||s.y<=rimLevel){
   const sl=inTray?0:slope(r/S)*D/S
@@ -269,15 +273,22 @@ export function move(s,t,events){
   if(s.bit.id==='P'||s.bit.id==='GP')radius+=.00135*min(1,max(0,(sqrt(lean2)-.085)/.095))
   const scale=radius/sqrt(lean2+.0025)
   const edge=surface+scale*lean2/ny
-  if(s.y<=rimLevel&&rimLevel>=edge){
-   s.y=rimLevel;s.touched=true;s.onRim=true
-   const j=rimImpulse(s,rim,tray,grounded?0:arena.bounce/100)
-   if(j){
-    // Rolling loss is proportional to the supported load. Coulomb
-    // sliding and all off-axis torques were already solved above.
-    const grip=tractionAt(r/S)*arena.friction*.01
-    const resistance=(s.drag*fit.loss+7*u)*s.I/(9.81*s.mass)
-    s.w-=j*resistance*grip/s.I
+  if(rim&&s.y<=max(rimLevel,edge)&&rimLevel>=edge-.00001){
+   s.y=max(rimLevel,edge);s.touched=true;s.onRim=true
+   if(edge>=rimLevel-.00001)patches.push({x:scale*(cosine*s.nx-nx),
+    y:scale*(cosine*s.ny-ny),z:scale*(cosine*s.nz-nz),part:'tip',mu:s.mu,normal:[nx,ny,nz]})
+   supportFloor(s,patches,tray,wasOnRim?0:arena.bounce/100,t)
+   // Rolling resistance is a small load-dependent moment. The deformation
+   // lengths for metal and plastic are estimates. Sliding is handled above.
+   let loss=0
+   for(const p of patches)if(p.load){
+    const arm=p.part==='tip'?s.drag*fit.loss*s.I/(9.81*s.mass):p.part==='blade'?.00005:.00012
+    loss+=p.load*arm
+   }
+   if(loss){
+    const L=hypot(s.I*s.w,s.transverse*s.tx,s.transverse*s.ty,s.transverse*s.tz)
+    const f=max(0,1-loss*tractionAt(r/S)*arena.friction*.01/max(1e-12,L))
+    s.w*=f;s.tx*=f;s.ty*=f;s.tz*=f
    }
    s.grounded=true
   }else if(s.y<=edge){
@@ -289,16 +300,12 @@ export function move(s,t,events){
    if(j){
     s.w+=impulse(tip)/s.I
     // Empirical rolling and spin losses, separate from contact torque.
-    const scrape=s.bit.id==='DB'&&sqrt(lean2)>.47?95:0
-    s.w-=dt*tractionAt(r/S)*arena.friction*.01*(s.drag*fit.loss+7*u+scrape)
+    s.w-=dt*tractionAt(r/S)*arena.friction*.01*(s.drag*fit.loss+7*u)
    }
    s.grounded=true
   }else s.grounded=false
  }else s.grounded=false
  s.w-=dt*.000017*s.w*s.w*fit.loss
- // Phase in the shortest-rotation frame used by the 3D renderer.
- // The correction removes the frame rotation as the axis precesses.
- s.p+=s.w*dt+(s.nz*X-s.nx*Z)/max(1e-12,1+s.ny)
  if(coverContact(s,t,events)){
   s.onRail=false;s.ride=false
  }else if(!s.passage||!passage(s,t,events)){
