@@ -43,25 +43,6 @@ export function winnerPose(bout,age){
  for(let j=7;j<10;j++)pose[j]*=rate
  return pose
 }
-export function tipped(bout,i){
- if(bout.finishes?.[i]!=='Spin')return false
- const k=bout.frames.length-2*stride+i*stride
- return Math.hypot(bout.frames[k+5],bout.frames[k+6])>.84
-}
-export function finishLabel(bout,rule){
- return rule.finish+' finish'+(tipped(bout,1-bout.winner)?' · Tip-over':'')
-}
-export function settleSpin(u,v,phase,w,t){
- const lean=Math.hypot(u,v)
- const dir=lean>1e-6?Math.atan2(v,u):phase
- const f=clamp01(t/.34),after=Math.max(0,t-.34)
- const rock=.16*Math.exp(-13*after)*Math.sin(35*after)
- const tilt=lean+(1.28-lean)*smooth(f)-rock
- const angle=dir+.62*(1-Math.exp(-t*8))+.055*Math.sin(28*t)*Math.exp(-t*6)
- const [time,rate]=coast(t,.85)
- return [tilt*Math.cos(angle),tilt*Math.sin(angle),phase+w*time,w*rate]
-}
-
 // Follow two bodies after the joint has cleared. The bit stays in the
 // ratchet. Represent the blade and the base by separate contact envelopes.
 export function burstMotion(frame,spec,split,lock){
