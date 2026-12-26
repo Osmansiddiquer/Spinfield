@@ -1,6 +1,6 @@
 import {rollPose,rimHeight} from './roll.mjs'
 import {finishSeconds,frameTime} from './physics.mjs'
-import {randomPair,planLaunch,readLaunch} from './opponent.mjs'
+import {randomPair,planLaunch,readLaunch} from './opponent.mjs?live=14'
 import {battleSound} from './sound.mjs'
 import {editor,savedPair} from './editor.mjs?player=1'
 import {resolve} from './catalog.mjs'
@@ -599,25 +599,28 @@ cpuPanel.innerHTML=`<label for="difficulty">CPU level</label>
 panes[1].append(cpuPanel)
 let cpu=false,lastRead=null
 const keysNow=()=>specs.map(s=>s.key)
-let analysisWorker=null,replies=[]
+let analysisWorker=null,replies=[],lastOpening=null
 function forgetRound(){
  analysisWorker?.terminate()
  analysisWorker=null
  lastRead=null
+ lastOpening=null
  replies=[]
 }
 function recordOpening(left){
+ const earlier=lastOpening
  forgetRound()
+ lastOpening={...left}
  lastRead=readLaunch(left,arena.infinity)
  if($('#difficulty').selectedIndex!==2||typeof Worker==='undefined')return
  // Search for replies for the following round only.
  let worker
- try{worker=new Worker(new URL('./counter.mjs?live=13',import.meta.url),{type:'module'})}
- catch{return} // Keep the guide policy if this browser blocks workers.
+ try{worker=new Worker(new URL('./counter.mjs?live=14',import.meta.url),{type:'module'})}
+ catch{return} // Keep the trained policy if this browser blocks workers.
  analysisWorker=worker
  worker.onmessage=e=>{if(analysisWorker===worker)replies=e.data}
  worker.onerror=()=>{worker.terminate();if(analysisWorker===worker)analysisWorker=null}
- worker.postMessage({keys:keysNow(),infinity:arena.infinity,previous:lastRead,left})
+ worker.postMessage({keys:keysNow(),infinity:arena.infinity,previous:lastRead,left,earlier})
 }
 function showControls(){
  const locked=placing||playing
