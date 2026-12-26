@@ -34,6 +34,11 @@ export const bits=[
  ['H','Hexa',2.56,'Balance',.98,.17,3.68,0,16,'Six tapered faces support the tip as it leans.'],
  ['DB','Disc Ball',3.19,'Stamina',.53,.13,3.15,0,16,'A broad disc surrounds the ball and can scrape at high tilt.']
 ].map(([id,name,g,type,tip,mu,drag,lift,teeth,note])=>({id,name,g,type,tip,mu,drag,lift,teeth,note,color:blades.find(b=>b.bit===id).color}))
+// Lab prototype. Dimensions, mass and friction are design estimates.
+// A standard 12-tooth gear above a raised, high-traction annular foot.
+bits.push({id:'PF',name:'Petal Flat',g:2.33,type:'Attack',tip:2.10,mu:.46,drag:4.37,
+ lift:1,teeth:12,color:0xff397d,lab:true,
+ note:'Lab prototype · 4.2 mm high-grip flat ring, +1 mm. Built for repeated passes through center.'})
 export const defaults=blades.slice(0,2).map(b=>b.key)
 const cache=new Map()
 export function resolve(key){

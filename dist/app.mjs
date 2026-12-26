@@ -5,7 +5,7 @@ import {battleSound} from './sound.mjs'
 import {editor,savedPair} from './editor.mjs'
 import {defaults as stockKeys,resolve} from './catalog.mjs'
 import {nominalHeight} from './trials.mjs'
-import {catchPose,settleSpin,burstMotion,piecePose} from './finish.mjs'
+import {catchPose,settleSpin,winnerPose,tipped,finishLabel,burstMotion,piecePose} from './finish.mjs'
 import {setupBatch} from './batch.mjs'
 import {releaseFor,hardHit} from './trials.mjs'
 import * as T from './three.module.min.js'
@@ -475,7 +475,7 @@ const own=$('#own')
 own.onchange=()=>{draw=true}
 function decision(r){
  const rule=score(r,own.checked)
- const label=r.selfExit?'Self-'+r.finish+' · No contact':rule.finish+' finish'
+ const label=r.selfExit?'Self-'+r.finish+' · No contact':finishLabel(r,rule)
  return {rule,label}
 }
 let trialVersion=0
@@ -558,7 +558,7 @@ dialog.onclick=e=>{if(e.target===dialog){let r=dialog.getBoundingClientRect();if
 dialog.onclose=()=>{++trialVersion;inspecting=-1;area.append(renderer.domElement);draw=true}
 function sample(i,t){
  if(!bout){let c=getConfig()[i];return [c.x/1000,c.z/1000,placing?0:c.height/1000,i?.23:-.5,c.rpm*TAU/60,...lean(i,c),0,0,0]}
- if(t>bout.t&&i===bout.winner&&bout.survivor)return bout.survivor(t-bout.t)
+ if(t>bout.t&&i===bout.winner&&bout.survivor)return winnerPose(bout,t-bout.t)
  // At the live edge the next sample does not exist yet.
  if(bout.currentPose&&t===now)return bout.currentPose(i)
  if(bout.advanceTo&&t*fps>=bout.frames.length/20-1){
@@ -585,7 +585,7 @@ function update(i){
  const tail=end?duration()-bout.t:0
  const progress=end?clamp(end/tail):0
  const continuing=end&&bout.survivor&&bout.winner===i
- const visualSpin=continuing?w:w*(1-progress**3)
+ const tipping=!!bout&&now>=bout.t&&tipped(bout,i)
  if(end&&!fall&&!continuing){
   p+=w*end*(1-progress**3/4)
   const drift=.04*(1-Math.exp(-end/.04))
@@ -594,7 +594,7 @@ function update(i){
   if(R>limit){x*=limit/R;z*=limit/R}
   h=max(0,h+sample(i,bout.t)[9]*end-4.905*end*end)
  }
- if(fall){
+ if(fall||tipping){
   const f=clamp(end/.28),side=i?1:-1
   if(fin==='Burst'){
    bout.debris??=[]
@@ -624,9 +624,12 @@ function update(i){
    // Tilt across the tray rather than through its outer wall.
    u=mix(u,-Math.sign(pose.x||side)*.8,f);v*=1-f;w*=1-.58*f
   }else{
-   const before=sample(i,max(0,bout.t-1/fps))
-   const pose=settleSpin(u,v,p,before[4],end)
-   u=pose[0];v=pose[1];p=pose[2]
+   // A tip-over is scored with w=0. Use the last pre-decision sample
+   // for the short residual roll, never for a genuine spin exhaustion.
+   const before=bout.frames.length-4*stride+i*stride
+   const residual=tipping&&before>=0?bout.frames[before+4]:0
+   const pose=settleSpin(u,v,p,residual,end)
+   u=pose[0];v=pose[1];p=pose[2];w=pose[3]
    const drift=.06*(1-Math.exp(-end/.06))
    x+=vx*drift;z+=vz*drift
    h=max(0,h+sample(i,bout.t)[9]*end-4.905*end*end)
@@ -639,7 +642,8 @@ function update(i){
  g.position.set(x*1000,y*1000+(bout?.rigid&&!end?h*1000:max(0,h*1000)+max(0,24*sin(len)-20*cos(len))),z*1000)
  const halo=halos[i];halo.visible=arena.size>1&&mode!==2&&!placing&&!fall
  halo.scale.setScalar(25+arena.size*5);halo.position.copy(g.position);halo.position.y+=23;halo.rotation.x=-PI/2
- let spin=spins[i];spin.visible=playing&&visualSpin*(end?1:rate)>190&&!fall
+ const visualSpin=continuing||tipping?w:w*(1-progress**3)
+ let spin=spins[i];spin.visible=playing&&visualSpin*(end?1:rate)>190&&(!fall||tipping)
  g.visible=!spin.visible;spin.position.copy(g.position);spin.quaternion.copy(g.quaternion)
  sh.position.set(x*1000,.58,z*1000)
  let attr=sh.geometry.attributes.position
@@ -732,7 +736,7 @@ function render(){
   if(now>=bout.t){
    const rule=score(bout)
    const who=j=>cpu&&j===1?'CPU':'P'+(j+1)
-   const how=bout.selfExit?who(1-i)+' self-exit ('+rule.finish+')':rule.finish+' finish'
+   const how=bout.selfExit?who(1-i)+' self-exit ('+rule.finish+')':finishLabel(bout,rule)
    result=bout.finish==='Restart'?bout.reason+' · No points':i<0?'Draw':who(i)+' wins · '+how+'  +'+rule.points
   }
   msg.classList.remove('dual')

@@ -12,6 +12,21 @@ The public site opens in Player mode with two different random stock Beys. **Shu
 - **CPU** puts you on the left as P1. Choose a difficulty on the right and press **Launch**. The CPU keeps its launch private until the battle starts.
 - **Lab** is available in the local build on `main`. Review replays, customize parts, stadium geometry, traction and rail grip, run batches, or explore the Guide. Try **Examples → Infinite Dash** to inspect the rail returns in slow motion.
 
+## Petal Flat · Lab prototype
+
+In the [Lab](https://spinfield-x-lab-74.prosperouscello32.chatgpt.site/lab/#lab), choose **Edit Bey → Bit → Petal Flat (PF) → Apply both**. This Attack bit has a 4.2 mm diameter running ring, a 1 mm raised stack and 12 teeth. Its mass (2.33 g), traction coefficient (0.46) and spin loss are design estimates. The contact model uses the existing circular tip approximation. The narrower inner edge is visual detail. The bit has no steering, opponent tracking or special launch settings.
+
+Run `node tools/check-petal.mjs 240 F PF` to reproduce the matched trials for each stadium. They vary the launch and rotate through Dran Sword, Phoenix Wing and Dran Buster. Opening speed is the mean over up to two seconds of solo movement. A flower-like run requires three returns from outside 80 mm to within 24 mm of center, approaching from directions separated by more than 60° during seconds 6–18. The battle test starts Knight Shield or Knight Lance at center and lets it move. It counts separate hits at least 0.1 s apart from second four onward while the defender is within 55 mm of center.
+
+| Stadium | Bit | Opening speed | Flower-like runs / 240 | Late center hits | Rounds with 2+ such hits |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Xtreme | Flat | 1.47 m/s | 85 | 55 | 13 |
+| Xtreme | Petal Flat | 1.37 m/s | 138 | 93 | 26 |
+| Infinity | Flat | 1.16 m/s | 62 | 38 | 4 |
+| Infinity | Petal Flat | 1.11 m/s | 76 | 56 | 10 |
+
+Petal Flat stays in play longer. On Xtreme, late center hits increased from 0.17 to 0.21 per second of play after four seconds. On Infinity, they were 0.13 and 0.12 respectively. Repeated center attacks remain sensitive to the stadium, launch and collisions.
+
 ## Player and Lab contact model
 
 Open [the physics Lab](https://spinfield-x-lab-74.prosperouscello32.chatgpt.site/lab/#lab) or add `#lab` to the local address. Player, the CPU search and manual Lab launches use **Rigid body**. Select **Classic** to compare the same release, including the initial blade angles. Historical examples and batch studies still use Classic. The round log under **Model notes** shows signed lean toward the rail, tooth overlap and tangential slip at each initial engagement. CSV exports identify the solver.
@@ -21,6 +36,8 @@ The rigid-body model treats each assembled top as an axisymmetric rotor with an 
 Floor contact uses slip at the contact point. The tilted gear's pitch cylinder must intersect the vertical range of the rack teeth under compression to transmit drive. The impulse acts off center and can change tilt. The dimensions follow the rendered proxies. Contact uses an averaged tooth surface, so individual tooth phase, local flex, wear and skips are unresolved. The collision search samples horizontal directions and approximates vertical overlap. Restitution, friction, rolling loss, rack coupling and spin stoppage remain estimates. The rigid-body solver omits the scripted rail-release kicks or the special hop from Classic.
 
 An Over attempt can strike a post and continue or rebound. The two posts bound a finite opening. The tray has its own floor. The model ends a round when the whole blade clears the mouth, assuming it cannot return after that. It does not simulate a bounce back from deep inside a pocket.
+
+In the rigid model a Spin finish can mean exhausted spin or a grounded tilt beyond 0.84 radians (about 48°). The solver stores zero spin at elimination. The Lab marks tip-overs, shows a brief residual roll from the previous recorded sample, and eases the winner and music to a stop over three real seconds. These are presentation effects after scoring. The match data remains unchanged.
 
 ### Reproducing the checks
 

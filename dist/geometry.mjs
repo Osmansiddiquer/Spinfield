@@ -95,6 +95,12 @@ function lowerAssembly(ratchet,bit,s){
  else if(b.id==='N'||b.id==='HN')profile=[[0,0],[.34,0],[.59,.13],[2.85,3.65+base],[4,4+base]]
  else if(b.id==='P'||b.id==='GP')profile=[[0,0],[.55,0],[.69,.4],[2.65,.4],[2.9,.65],[3.45,2.05],[4,3.9]]
  else if(b.id==='T'||b.id==='H')profile=[[0,0],[1.06,0],[1.45,.22],[3.85,3.3],[4.18,4.1]]
+ else if(b.id==='PF'){
+  // Contrasting replaceable running ring below the raised plastic carrier.
+  radial(foot,[[0,.7],[.95,.7],[1.05,0],[b.tip,0],[b.tip+.12,.32],[2.18,1.25],[0,1.25]],coat(0x242239,.06),64)
+  profile=[[0,1.18],[2.2,1.18],[2.35,1.45],[2.35,2.28],[3.87,3.9],[4.22,4.95]]
+  ring(foot,coat(0xffcf61,.15),2.35,1.88,.12)
+ }
  else profile=[[0,.9],[b.tip*.59,.9],[b.tip*.6,0],[b.tip,0],[b.tip+.3,.36],[3.8,3.55+base]]
  radial(foot,profile,plastic,b.id==='H'?6:48,b.id!=='H')
  const shoulder=gear-.72

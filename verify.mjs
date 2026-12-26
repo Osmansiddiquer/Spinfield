@@ -199,7 +199,10 @@ for(const b of blades)for(const r of rats)for(const bit of bits){
  assert(s.I>s.ringI&&s.resistance>0)
  n++
 }
-assert(n===1296)
+assert.equal(bits.filter(b=>!b.lab).length*blades.length*rats.length,1296)
+assert.equal(n,1404)
+assert.equal(bits.filter(b=>b.lab).length,1)
+assert.equal(resolve('DS/3-60/PF').stock,false)
 assert.equal(nominalHeight(6),1372);assert.equal(nominalHeight(1),14)
 assert.deepEqual(scaled([{...cfg[0],autoHeight:true},cfg[1]],6,6).map(p=>p.height),[1372,14])
 for(let [j,b] of blades.entries()){

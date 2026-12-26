@@ -1,3 +1,4 @@
+import {finishSeconds} from './physics.mjs'
 import {createEffects} from './effects.mjs'
 // Preserve the source MP3s. Match measured integrated loudness at playback.
 const tracks=[
@@ -16,6 +17,7 @@ export function battleSound(area,cam,slider){
  const buffers=new Map()
  const picker=$('soundtrack')
  for(const {file,title} of tracks)$('singles').append(new Option(title,file))
+ let fade,level=1
  let ctx,source,master,current,bout,active=false,offset=0,startedAt=0,lastTrack=-1,queued=false
  let mix={fx:70,music:24,muted:false,playlist:'uploads'}
  try{
@@ -64,7 +66,10 @@ export function battleSound(area,cam,slider){
   source=ctx.createBufferSource()
   source.buffer=buffer
   master=ctx.createGain();master.gain.value=0
-  source.connect(master).connect(ctx.destination)
+  // A separate gain keeps the finish envelope independent of the user's
+  // volume, even when a track loads or changes partway through the finish.
+  fade=ctx.createGain();fade.gain.value=level
+  source.connect(master).connect(fade).connect(ctx.destination)
   master.gain.setTargetAtTime(volume(),ctx.currentTime,.09)
   startedAt=ctx.currentTime-offset
   source.onended=()=>{source=null;choose();play()}
@@ -125,6 +130,13 @@ export function battleSound(area,cam,slider){
    if(state.bout)queued=false
    bout=state.bout
    active=false
+  }
+  const age=bout&&bout.finish!=='Restart'?state.now-bout.t:0
+  const u=Math.min(1,Math.max(0,age/finishSeconds))
+  const next=1-u*u*(3-2*u)
+  if(level!==next){
+   level=next
+   if(source)fade.gain.setTargetAtTime(level,ctx.currentTime,.012)
   }
   if(active!==run){
    active=run
