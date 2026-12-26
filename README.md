@@ -10,7 +10,7 @@ The public site opens in Player mode with two different random stock Beys. **Shu
 
 - **2P** lets two people set up their launches on one device. Each player can adjust RPM, tilt, release speed, placement and aim.
 - **CPU** puts you on the left as P1. Choose a difficulty on the right and press **Launch**. The CPU keeps its launch private until the battle starts.
-- **Lab** is available in the local build on `main`. Review replays, customize parts, stadium geometry, traction and rail grip, run batches, or explore the Guide. Try **Examples → Infinite Dash** to inspect the rail returns in slow motion.
+- **[Lab](https://spinfield-x-lab-74.prosperouscello32.chatgpt.site/lab/#lab)** is also available locally on `main`. Review replays, customize parts, stadium geometry, traction and rail grip, run batches, or explore the Guide. Try **Examples → Infinite Dash** to inspect the rail returns in slow motion.
 
 ## Petal Flat · Lab prototype
 
@@ -36,6 +36,10 @@ The rigid-body model treats each assembled top as an axisymmetric rotor with an 
 Floor contact uses slip at the contact point. The tilted gear's pitch cylinder must intersect the vertical range of the rack teeth under compression to transmit drive. The impulse acts off center and can change tilt. The dimensions follow the rendered proxies. Contact uses an averaged tooth surface, so individual tooth phase, local flex, wear and skips are unresolved. The collision search samples horizontal directions and approximates vertical overlap. Restitution, friction, rolling loss, rack coupling and spin stoppage remain estimates. The rigid-body solver omits the scripted rail-release kicks or the special hop from Classic.
 
 An Over attempt can strike a post and continue or rebound. The two posts bound a finite opening. The tray has its own floor. The model ends a round when the whole blade clears the mouth, assuming it cannot return after that. It does not simulate a bounce back from deep inside a pocket.
+
+### Scaling the stadium
+
+The Lab scales the clear guard, end panels and launch opening with the stadium diameter. At normal steepness, the underside of the circular lip rises from 100 to 600 mm above center on Xtreme and from 106 to 636 mm on Infinity as the scale increases from 1× to 6×. The opening stays clear. Changing steepness moves the cover with the rim. Its feet stay on the shell, and the gear teeth and Beys retain their physical heights.
 
 ### Spin, recovery and escape
 
@@ -73,14 +77,14 @@ A Bey must clear the rail, pass between the side posts and cross the diagonal mo
 | Level | Power | Strategy |
 | --- | --- | --- |
 | Rookie | 5,600 RPM | Picks a random legal launch from 20 guide tactics. |
-| Skilled | 7,000 RPM | Samples strong plans for this stadium and type matchup. |
-| Expert | 8,400 RPM | Anticipates a repeat of your last opening and tests counters while the round plays. |
+| Skilled | 7,000 RPM | Chooses from the top three ranked legal openings. |
+| Expert | 8,400 RPM | Tests counters to your two most recent openings while the round plays. |
 
 The CPU commits to a launch when you press **Launch**. Try changing your approach after it learns a pattern. The simulator applies the same physics and scoring to both players.
 
-The strategy combines Spinfield’s launch guide, rally and win picks, power bands and five counter tables with **15,360 simulated rounds** on the standard stadiums before live rim contact. Each of the 20 tactics faces 24 trials for each of 16 ordered type matchups on two fields. Defense uses the new trials because the original tables covered Attack, Stamina and Balance. We give a small preference to upright openings for Stamina and Defense and rail approaches for Attack. For background, see [launch techniques](https://bbxarena.com/blog/launch-techniques) and [Flat bit strategy](https://www.beybxdb.com/parts-system-guide/parts/bit/flat).
+Skilled and Expert rank 24 openings using **9,216 simulated battles** with the live rim and guard solver. Each of the 12 stock Beys tries every opening against 16 opponent releases in each stadium. In a trial every candidate faces the same release and starting blade angles. Wins are worth four plus the finish points, losses cost the same, draws score zero and restarts cost three in the ranking. The ranking gives more weight to trials with the same stock build, bit type and opponent type. Expert also accounts for the last observed opening.
 
-Expert runs a background worker with independent starting phases. It narrows the field from 20 candidate plans to eight and then four. A new round uses the latest completed pass or the guide ranking. The CPU checks for overlapping start positions but never uses your upcoming aim or the actual battle seed. A change of stadium or Bey clears its memory.
+Expert runs a background search with independent starting angles. It reports a first pass after six candidates, tests the remaining legal candidates, then narrows the field to eight and finally four. When two releases are available it checks the older one in two of seven passes. A new round uses the latest completed ranking, with the trained policy available immediately. The CPU checks the current launch position only for overlap. It cannot see your next aim, tilt, speed or the battle seed. A change of stadium or Bey clears its memory.
 
 ## Run locally
 
@@ -98,17 +102,30 @@ node tools/test-live.mjs
 node tools/test-collisions.mjs
 node tools/test-rigid.mjs
 node tools/test-tail.mjs
+node tools/test-ceiling.mjs
 ```
 
 ### What the collision checks establish
 
 The tests compare head-on impacts with the closed-form solution for unequal masses. They check reversed body order, torque direction above and below the center, and contact separation. Another 2,388 randomized closing impacts check conservation of linear and angular momentum, the restitution condition and the kinetic energy bound. An additional 2,394 blade and ratchet impacts check the actual contact speed after applying the joint constraint. A sweep of 1,323 gear contacts checks the post-impact normal speed at the tilted pitch circle.
 
-The restitution check compares the measured separation speed with the specified fraction of the closing speed. It verifies that the implementation honors the coefficient. It cannot tell us the coefficient for a physical part. Likewise, the model still treats escape beyond the outer guard away from a pocket as blocked.
+The restitution check compares the measured separation speed with the specified fraction of the closing speed. It verifies that the implementation honors the coefficient. It cannot tell us the coefficient for a physical part.
 
 ### CPU checks
 
-Run `node tools/test-cpu.mjs` for roster and launch checks. Use `node tools/check-counter.mjs` for a paired comparison of random guide launches, the guide policy and the full Expert search. This narrow benchmark gives both players equal power and repeats a known opponent opening. It measures counterplay under that assumption. Run `node tools/train-cpu.mjs` to regenerate `dist/cpu-data.mjs` from the playbook and simulation.
+Run `node tools/check-openings.mjs` to evaluate launch selection over 576 trials across both stadiums. To compare against another release, pass the path to its `dist/opponent.mjs` as the first argument. The simulation uses identical opponent launches, CPU power and starting phases across releases. Skilled chooses without history. Expert receives a classification of a repeated launch but no background search results. This measures the policy available when a player starts the next round immediately.
+
+The matched opening test compared this release to [the prior CPU](https://github.com/Osmansiddiquer/Spinfield/commit/1cdc9fe7c718d4457409ad62172e07de61d63dd2) on 144 launches per row. A self-exit counts when the CPU enters a pocket before any clash. The results describe this sample of launches and seeds. They do not predict the win rate against a human.
+
+| Stadium | Difficulty | Previous wins | New wins | Previous self-exits | New self-exits |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Xtreme | Skilled | 67 | 66 | 0 | 3 |
+| Xtreme | Expert | 58 | 70 | 4 | 0 |
+| Infinity | Skilled | 61 | 77 | 10 | 6 |
+| Infinity | Expert | 66 | 70 | 8 | 1 |
+| Both | Overall | 252 | 283 | 22 | 10 |
+
+Run `node tools/test-cpu.mjs` for roster and launch checks and `node tools/test-replies.mjs` to verify the background search on both stadiums. Use `node tools/check-counter.mjs` for a paired comparison of random guide launches, the trained policy and the full Expert search. This narrow benchmark gives both players equal power and repeats a known opponent opening. It measures counterplay under that assumption. Run `node tools/train-cpu.mjs` to regenerate `dist/cpu-data.mjs` from the playbook and simulation.
 
 ## Burst finishes
 
