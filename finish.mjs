@@ -1,4 +1,4 @@
-import {arena, floor, pocket, specs, ground} from './physics.mjs'
+import {arena, floor, pocket, specs, ground, finishSeconds, stride} from './physics.mjs'
 
 // The BX-10 front wall is recessed between the two side pockets.
 // Keep a full blade diameter plus clearance past the scoring plane even
@@ -25,6 +25,32 @@ export function catchPose(i,gate,x,z,vx,r=specs[i].r){
 // Presentation only. Evaluate from the terminal pose, independent of frame rate.
 const clamp01=x=>Math.min(1,Math.max(0,x))
 const smooth=x=>x*x*(3-2*x)
+// Ease the independent post-score path to rest. The integral of (1-u)^2
+// gives the path time, so the rendered phase and RPM agree even after a seek.
+export function coast(age,duration=finishSeconds){
+ const u=clamp01(age/duration)
+ return [duration*u*(1-u+u*u/3),(1-u)**2]
+}
+export function winnerPose(bout,age){
+ const [time,rate]=coast(age)
+ const pose=bout.survivor(time)
+ // The copied rotor can itself hit a terminal condition. Keep the winner's
+ // visual spin continuous from the decision, independent of that second exit.
+ const k=bout.frames.length-2*stride+bout.winner*stride
+ const w=bout.frames[k+4]
+ pose[3]=bout.frames[k+3]+w*time
+ pose[4]=w*rate
+ for(let j=7;j<10;j++)pose[j]*=rate
+ return pose
+}
+export function tipped(bout,i){
+ if(bout.finishes?.[i]!=='Spin')return false
+ const k=bout.frames.length-2*stride+i*stride
+ return Math.hypot(bout.frames[k+5],bout.frames[k+6])>.84
+}
+export function finishLabel(bout,rule){
+ return rule.finish+' finish'+(tipped(bout,1-bout.winner)?' · Tip-over':'')
+}
 export function settleSpin(u,v,phase,w,t){
  const lean=Math.hypot(u,v)
  const dir=lean>1e-6?Math.atan2(v,u):phase
@@ -32,8 +58,8 @@ export function settleSpin(u,v,phase,w,t){
  const rock=.16*Math.exp(-13*after)*Math.sin(35*after)
  const tilt=lean+(1.28-lean)*smooth(f)-rock
  const angle=dir+.62*(1-Math.exp(-t*8))+.055*Math.sin(28*t)*Math.exp(-t*6)
- const roll=Math.min(22,.35*w)*.09*(1-Math.exp(-t/.09))
- return [tilt*Math.cos(angle),tilt*Math.sin(angle),phase+roll]
+ const [time,rate]=coast(t,.85)
+ return [tilt*Math.cos(angle),tilt*Math.sin(angle),phase+w*time,w*rate]
 }
 
 // Follow two bodies after the joint has cleared. The bit stays in the
