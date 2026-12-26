@@ -19,7 +19,7 @@ assert.throws(()=>startBattle([{...pair[0],height:NaN},pair[1]]),RangeError)
 
 for(const infinity of [false,true]){
  configure(infinity)
- const burstSeed=infinity?1:11
+ const burstSeed=infinity?31:11
  const approach=direct(infinity?2.5:3)
  for(const seed of [1,18,73,12345,burstSeed]){
   const live=startBattle(approach,seed)
@@ -85,7 +85,8 @@ for(const i of [0,1]){
 console.log('Player caps, live timing, early contact, lock travel, separation and finish ordering passed.')
 
 const {pocketDepth}=await import('../dist/physics.mjs')
-const {settleSpin,burstMotion,piecePose}=await import('../dist/finish.mjs')
+const {rollPose}=await import('../dist/roll.mjs')
+const {burstMotion,piecePose}=await import('../dist/finish.mjs')
 for(const inf of [false,true]){
  configure(inf)
  for(const end of inf?[-1,1]:[1])for(const side of [-1,1]){
@@ -111,7 +112,7 @@ for(const inf of [false,true]){
   low.advanceTo(.075)
   assert.ok(!low.events.some(e=>e[1]==='Entry'&&e[3]==='Over'))
  }
- const burst=startBattle(direct(inf?2.5:3),inf?1:11)
+ const burst=startBattle(direct(inf?2.5:3),inf?31:11)
  burst.advanceTo(150)
  const [, ,i,,, ,split]=burst.events.find(e=>e[1]==='Burst')
  const motion=burstMotion(burst.currentPose(i),specs[i],split,joint.travel)
@@ -119,17 +120,20 @@ for(const inf of [false,true]){
  for(const path of motion.paths){
   for(let k=0;k<=240;k++)assert.ok(piecePose(path,k/240).every(Number.isFinite))
  }
- const spin=startBattle(direct(),inf?2:1)
+ const spin=startBattle(direct(inf?2.5:3),inf?4:1)
  spin.advanceTo(150)
  assert.equal(spin.finish,'Spin')
- const [,,,angle,,u,v]=spin.currentPose(1-spin.winner)
- let prev=settleSpin(u,v,angle,30,0)
- assert.ok(Math.hypot(prev[0]-u,prev[1]-v)<1e-8)
+ const loser=1-spin.winner,terminal=spin.currentPose(loser)
+ assert.equal(terminal[4],0)
+ const start=rollPose(spin,loser,specs[loser],0)
+ for(const j of [0,1,2,3,4,5,6])assert.ok(Math.abs(start[j]-terminal[j])<1e-9)
  for(let k=1;k<=180;k++){
-  const next=settleSpin(u,v,angle,30,k/240)
-  assert.ok(Math.hypot(next[0]-prev[0],next[1]-prev[1])<.05)
-  prev=next
+  const next=rollPose(spin,loser,specs[loser],k/60)
+  assert.ok(next.every(Number.isFinite))
+  assert.equal(next[4],0)
  }
+ assert.deepEqual(rollPose(spin,loser,specs[loser],0),start)
+ assert.deepEqual(spin.currentPose(loser),terminal)
 }
 console.log('Both bowls, all six side pockets, and both finish animations passed.')
 // Sample the actual live axis either side of contact, at solver resolution.

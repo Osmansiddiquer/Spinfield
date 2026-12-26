@@ -1,8 +1,10 @@
+import {coverContact} from './cover.mjs'
+import {bodyPatch,rimImpulse,initRings} from './roll.mjs'
 // Player and Lab rigid-body solver. No time constant or prescribed return direction.
 import {resolve,defaults} from './catalog.mjs'
 import {rotor,drift,contact,solve,impulse,meshImpulse,solveParts} from './dynamics.mjs'
 import {dt,arena,ground,groove,slope,floor,stockFloor,tractionAt,fit,shape,support,
- boundary,passage,runModel,applyImpulse} from './physics.mjs'
+ boundary,passage,runModel,applyImpulse,rackCrest,racks} from './physics.mjs'
 const {sin,cos,atan2,abs,min,max,sqrt,hypot}=Math
 const gradient={x:0,z:0}
 
@@ -28,13 +30,13 @@ function collideAt(a,b,A,B,px,py,pz,nx,ny,nz,t,events){
 // Transform the horizontal separation normal into the tilted part plane
 // before finding support. Rotate the support back into world coordinates.
 function rimSupport(s,part,x,z){
- const k=(s.nx*x+s.nz*z)/(1+s.ny)
+ const den=max(1e-12,1+s.ny),k=(s.nx*x+s.nz*z)/den
  const u=x-k*s.nx,v=z-k*s.nz,n=hypot(u,v)
  if(!n)return [0,0,0]
  const [r,h]=support(part,u/n,v/n)
  const X=(r*u-h*v)/n,Z=(r*v+h*u)/n
  const Y=-s.nx*X-s.nz*Z
- return [r*n,(Z+s.nz*Y/(1+s.ny))*x-(X+s.nx*Y/(1+s.ny))*z,Y]
+ return [r*n,(Z+s.nz*Y/den)*x-(X+s.nx*Y/den)*z,Y]
 }
 function collide(a,b,t,events){
  let dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz)
@@ -54,16 +56,25 @@ function collide(a,b,t,events){
   dx+=adjust*(upper===a?ax:bx);dz+=adjust*(upper===a?az:bz);d=hypot(dx,dz)
  }
  if(abs(dh)>.022&&d<.026){
+  // A bit landing on a tilted crown sees the crown normal. A vertical
+  // world normal would turn tangential blade speed into a launch impulse.
+  const lower=upper===a?b:a,sign=upper===a?1:-1
+  const {nx,ny,nz}=lower
+  const ux=upper.x-lower.x,uz=upper.z-lower.z
+  const top=ground(upper.x,upper.z)+upper.y,base=ground(lower.x,lower.z)+lower.y
+  const uy=top-base,along=ux*nx+uy*ny+uz*nz
+  const radius=hypot(ux-along*nx,uy-along*ny,uz-along*nz)
+  if(radius>lower.r+upper.tip)return
+  const lip=lower.offset+(radius<.017?.030:.0284)
+  const gap=lip-along
+  if(gap<0||along<lower.offset+.020)return
   a.firstContact??=t
-  // Resolve the overlap through equal and opposite displacements.
-  const gap=.030-abs(dh)
-  const down=min(upper===a?b.y:a.y,gap*upper.mass/(a.mass+b.mass))
-  upper.y+=gap-down
-  const lower=upper===a?b:a
-  lower.y-=down
+  const down=gap*upper.mass/(a.mass+b.mass),up=gap-down
+  upper.x+=nx*up;upper.z+=nz*up;lower.x-=nx*down;lower.z-=nz*down
+  upper.y=top+ny*up-ground(upper.x,upper.z)
+  lower.y=base-ny*down-ground(lower.x,lower.z)
   collideAt(a,b,shape(a,a===upper),shape(b,b===upper),upper.x,
-   ground(lower.x,lower.z)+lower.y+(.024+lower.offset)*lower.ny,upper.z,
-   0,upper===a?1:-1,0,t,events)
+   top+ny*up,upper.z,sign*nx,sign*ny,sign*nz,t,events)
   return
  }
  const A=shape(a,under&&upper===a),B=shape(b,under&&upper===b)
@@ -104,7 +115,7 @@ export function rackContact(s,nx,nz,distance,nose=false){
  const low=s.bit.id.startsWith('G')?.00035:.00395+base,high=.00965+base
  const wallX=s.x+distance*nx,wallZ=s.z+distance*nz
  const pitchY=ground(s.x,s.z)+s.y-ground(wallX,wallZ)+r*qy
- const lo=max(low,(.0005-pitchY)/s.ny),hi=min(high,(.0092-pitchY)/s.ny)
+ const lo=s.ny>0?max(low,(.0005-pitchY)/s.ny):low,hi=s.ny>0?min(high,(.0092-pitchY)/s.ny):high
  const smooth=s.ny<=0||nose||(arena.infinity&&abs(wallX)<.002*arena.size)
  const overlap=smooth?0:max(0,hi-lo)
  // The leading end touches first. If parallel use the middle of the band.
@@ -141,7 +152,51 @@ export function railImpulse(s,t,events,nx,nz,patch,rack){
   events.push([t,'Dash',s.i,s.x,s.z]);s.ride=true
  }
 }
-const resolveWall={patch:rackContact,react:railImpulse}
+// A raised bit does not imply that a leaning blade has cleared the rack.
+// Maximize outward reach on each ring subject to being below the crest.
+// An edge above the crest can land on the lip. Its reaction must then
+// include an upward component rather than teleporting it back inside.
+export function rackBody(s,nx,nz,distance,crest){
+ const {nx:X,ny:Y,nz:Z,height:H}=s,along=X*nx+Z*nz
+ const m=hypot(X,Z),k=sqrt(max(0,1-along*along))
+ if(!s.rings||distance>.046)return null
+ const limit=crest-(ground(s.x,s.z)+s.y)
+ if(limit<-.05)return null
+ let patch=null,best=distance
+ for(const [h,r] of s.rings){
+  if(h<.013)continue // The gear band has its own mesh constraint.
+  if(h*along+r*k<=best||h*Y-r*m>limit)continue
+  let x=(nx-along*X)/(k||1),y=-along*Y/(k||1),z=(nz-along*Z)/(k||1)
+  let up=0
+  if(h*Y+r*y>limit&&m>1e-9){
+   // cos(angle) along the upward generator in the ring plane.
+   const c=max(-1,min(1,(limit-h*Y)/(m*r)))
+   const b=sqrt(max(0,1-c*c)),dir=nx*Z-nz*X>=0?1:-1
+   x=(-c*Y*X+b*dir*Z)/m;y=c*m;z=(-c*Y*Z-b*dir*X)/m
+   up=max(0,(-Y*along-Math.abs(nx*Z-nz*X)*c/max(b,1e-9))/(m*m))
+  }
+  const reach=h*along+r*(nx*x+nz*z)
+  if(reach<=best)continue
+  best=reach
+  const f=1/hypot(1,up)
+  patch={x:(h-H)*X+r*x,y:(h-H)*Y+r*y,z:(h-H)*Z+r*z,
+   ax:-nx*f,ay:up*f,az:-nz*f,depth:(reach-distance)*f,reach}
+ }
+ return patch
+}
+function blockRim(s,nx,nz,distance,radius){
+ const patch=rackBody(s,nx,nz,distance,rackCrest(radius))
+ if(!patch)return false
+ const {x,y,z,ax,ay,az,depth}=patch
+ const alt=ground(s.x,s.z)+s.y
+ s.x+=ax*depth;s.z+=az*depth
+ s.y=alt+ay*depth-ground(s.x,s.z)
+ contact(wall,s,x,y,z)
+ if(solve(wall,null,ax,ay,az,racks[arena.grip].bounce,.095))s.w+=impulse(wall)/s.I
+ s.touched=true;s.onRail=false;s.ride=false;s.travel=0
+ return true
+}
+const resolveWall={patch:rackContact,react:railImpulse,blockRim}
 
 // A glancing contact with one post can deflect a Bey into the tray or
 // back into play. Do not cancel an entry just because its chord touched
@@ -193,7 +248,15 @@ export function move(s,t,events){
  const bed=(s.passage?.gate==='Over'?(inf?.026:.0273):(inf?.029:.0332))
   +D*floor(.19)-stockFloor(.19)
  const surface=inTray?bed-ground(s.x,s.z):0
- if(s.y<surface+.005){
+ // Once the body can reach the surface it competes with the tip
+ // for support. The broad phase only skips rings with ample clearance.
+ const tray=inTray?bed:null
+ const rim=s.y<surface+.055&&(u>.20||r>.113*S||arena.pattern||D/S>1.1||s.bit.id.startsWith('G'))
+  ?bodyPatch(s,tray):null
+ const rimLevel=rim?rim.height-ground(s.x,s.z):-Infinity
+ const grounded=s.grounded
+ s.onRim=false
+ if(s.y<surface+.005||s.y<=rimLevel){
   const sl=inTray?0:slope(r/S)*D/S
   let gx=sl*s.x/(r||1),gz=sl*s.z/((r||1)*A*A)
   if(!inTray&&arena.pattern){groove(s.x,s.z,gradient);gx+=gradient.x;gz+=gradient.z}
@@ -206,12 +269,23 @@ export function move(s,t,events){
   if(s.bit.id==='P'||s.bit.id==='GP')radius+=.00135*min(1,max(0,(sqrt(lean2)-.085)/.095))
   const scale=radius/sqrt(lean2+.0025)
   const edge=surface+scale*lean2/ny
-  if(s.y<=edge){
+  if(s.y<=rimLevel&&rimLevel>=edge){
+   s.y=rimLevel;s.touched=true;s.onRim=true
+   const j=rimImpulse(s,rim,tray,grounded?0:arena.bounce/100)
+   if(j){
+    // Rolling loss is proportional to the supported load. Coulomb
+    // sliding and all off-axis torques were already solved above.
+    const grip=tractionAt(r/S)*arena.friction*.01
+    const resistance=(s.drag*fit.loss+7*u)*s.I/(9.81*s.mass)
+    s.w-=j*resistance*grip/s.I
+   }
+   s.grounded=true
+  }else if(s.y<=edge){
    s.y=edge;s.touched=true
    const arm=scale*cosine-h
    contact(tip,s,arm*s.nx-scale*nx,arm*s.ny-scale*ny,arm*s.nz-scale*nz)
    const traction=s.mu*(arena.friction/100)*tractionAt(r/S)
-   const j=solve(tip,null,nx,ny,nz,s.grounded?0:arena.bounce/100,traction)
+   const j=solve(tip,null,nx,ny,nz,grounded?0:arena.bounce/100,traction)
    if(j){
     s.w+=impulse(tip)/s.I
     // Empirical rolling and spin losses, separate from contact torque.
@@ -224,18 +298,21 @@ export function move(s,t,events){
  s.w-=dt*.000017*s.w*s.w*fit.loss
  // Phase in the shortest-rotation frame used by the 3D renderer.
  // The correction removes the frame rotation as the axis precesses.
- s.p+=s.w*dt+(s.nz*X-s.nx*Z)/(1+s.ny)
- if(!s.passage||!passage(s,t,events)){
-  if((inf?-abs(s.z)/A:s.z)<-(inf?.095:.096)*S||r>.16*S)boundary(s,t,events,resolveWall)
+ s.p+=s.w*dt+(s.nz*X-s.nx*Z)/max(1e-12,1+s.ny)
+ if(coverContact(s,t,events)){
+  s.onRail=false;s.ride=false
+ }else if(!s.passage||!passage(s,t,events)){
+  if((inf?-abs(s.z)/A:s.z)<-(inf?.095:.096)*S||r>.182*S-.046)boundary(s,t,events,resolveWall)
   else {s.onRail=false;s.ride=false}
  }
- if(!s.out&&(s.w<=0||s.grounded&&u>.84)){s.w=0;s.out='Spin'}
+ if(!s.out&&s.w<=0){s.w=0;s.out='Spin'}
 }
 
 export const rigidModel={
  init(s,config){
   const model=resolve(config.build||defaults[s.i])
-  Object.assign(s,rotor(model,s.ux,s.uz),{grounded:false,resolvePosts})
+  Object.assign(s,rotor(model,s.ux,s.uz),{grounded:false,resolvePosts,onRim:false})
+  initRings(s)
  },
  move,collide
 }

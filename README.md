@@ -16,7 +16,7 @@ The public site opens in Player mode with two different random stock Beys. **Shu
 
 In the [Lab](https://spinfield-x-lab-74.prosperouscello32.chatgpt.site/lab/#lab), choose **Edit Bey → Bit → Petal Flat (PF) → Apply both**. This Attack bit has a 4.2 mm diameter running ring, a 1 mm raised stack and 12 teeth. Its mass (2.33 g), traction coefficient (0.46) and spin loss are design estimates. The contact model uses the existing circular tip approximation. The narrower inner edge is visual detail. The bit has no steering, opponent tracking or special launch settings.
 
-Run `node tools/check-petal.mjs 240 F PF` to reproduce the matched trials for each stadium. They vary the launch and rotate through Dran Sword, Phoenix Wing and Dran Buster. Opening speed is the mean over up to two seconds of solo movement. A flower-like run requires three returns from outside 80 mm to within 24 mm of center, approaching from directions separated by more than 60° during seconds 6–18. The battle test starts Knight Shield or Knight Lance at center and lets it move. It counts separate hits at least 0.1 s apart from second four onward while the defender is within 55 mm of center.
+The table below records trials from before live rim contact. Run `node tools/check-petal.mjs 240 F PF` for a fresh comparison on the installed solver. They vary the launch and rotate through Dran Sword, Phoenix Wing and Dran Buster. Opening speed is the mean over up to two seconds of solo movement. A flower-like run requires three returns from outside 80 mm to within 24 mm of center, approaching from directions separated by more than 60° during seconds 6–18. The battle test starts Knight Shield or Knight Lance at center and lets it move. It counts separate hits at least 0.1 s apart from second four onward while the defender is within 55 mm of center.
 
 | Stadium | Bit | Opening speed | Flower-like runs / 240 | Late center hits | Rounds with 2+ such hits |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -25,7 +25,7 @@ Run `node tools/check-petal.mjs 240 F PF` to reproduce the matched trials for ea
 | Infinity | Flat | 1.16 m/s | 62 | 38 | 4 |
 | Infinity | Petal Flat | 1.11 m/s | 76 | 56 | 10 |
 
-Petal Flat stays in play longer. On Xtreme, late center hits increased from 0.17 to 0.21 per second of play after four seconds. On Infinity, they were 0.13 and 0.12 respectively. Repeated center attacks remain sensitive to the stadium, launch and collisions.
+Petal Flat stayed in play longer in those trials. On Xtreme, late center hits increased from 0.17 to 0.21 per second of play after four seconds. On Infinity, they were 0.13 and 0.12 respectively. Repeated center attacks remain sensitive to the stadium, launch and collisions.
 
 ## Player and Lab contact model
 
@@ -37,20 +37,28 @@ Floor contact uses slip at the contact point. The tilted gear's pitch cylinder m
 
 An Over attempt can strike a post and continue or rebound. The two posts bound a finite opening. The tray has its own floor. The model ends a round when the whole blade clears the mouth, assuming it cannot return after that. It does not simulate a bounce back from deep inside a pocket.
 
-In the rigid model a Spin finish can mean exhausted spin or a grounded tilt beyond 0.84 radians (about 48°). The solver stores zero spin at elimination. This tilt cutoff is an approximation. The [official rules](https://beyblade.takaratomy.co.jp/beyblade-x/_image/regulation_en.pdf) require the original spin to stop. In Spinfield the label **Tip-over** identifies the tilt cutoff. After scoring, an independent body uses the last recorded spin and estimated axis velocity to roll, skid or rock back upright against the bowl. Circular sections approximate the tip, ratchet and blade. The guard and rolling resistance are estimates. The motion and music ease to a stop in three real seconds. This presentation cannot change the score.
+### Spin, recovery and escape
 
-Run `node tools/test-roll.mjs` to compare all 132 ordered stock pairings per stadium with identical launch conditions across models. In these trials the rigid model had 45 Xtreme and 44 Infinity Spin finishes whose preceding recorded speed exceeded 3,000 RPM. Classic had zero. These are simulation diagnostics. Real-world rates remain unverified.
+A Spin finish requires the original direction of rotation to reach zero, following [Takara Tomy's rules](https://beyblade.takaratomy.co.jp/beyblade-x/_image/regulation_en.pdf). The first solver step that reaches or crosses zero records the stop. A lean of 48° or even a scrape along the bowl can now lead to a recovery. The rigid solver checks support at the bit, gear, ratchet, blade and cap. It applies the floor impulse at the contact point, so normal force and sliding friction can change the tilt and spin. After a stop the body can continue rocking with its remaining transverse angular velocity.
+
+The model checks the low side of the blade against the rail and uses the tilted crown normal when another top lands on it. It also checks the stadium shroud and circular launch lip. A Bey that clears the opening can fall back into play. Spinfield calls a no-point restart when an airborne Bey clears the outer guard outside the pockets. This is an automatic approximation of a judge's decision.
 
 ### Reproducing the checks
 
-Run `node tools/test-rigid.mjs` for free rotation, momentum, restitution, slip, rail contact, matched repeatability and pocket regressions. Run `node tools/check-over.mjs 264` to compare the two models with two passes over all 132 ordered pairs of distinct stock builds. Both models use the same releases, blade phases and Player restart rule. Each stadium had one early restart in the 264 trials.
+Run `node tools/test-rigid.mjs` for free rotation, isolated impulses, rail engagement, repeatability and pocket checks. Run `node tools/test-roll.mjs 264` for contact, recovery, precession and two passes over all 132 ordered pairs of different stock builds per stadium. The launch range is 5,500–8,500 RPM with 0–20° tilt. Each stadium also has a separate 55° recovery test.
 
-| Stadium | Classic Over | Rigid body Over | Rigid body Over after contact |
-| --- | ---: | ---: | ---: |
-| Xtreme | 0 | 22 | 19 |
-| Infinity | 3 | 47 | 38 |
+In a controlled test on a flat, frictionless surface with a point tip at 12° lean, the measured precession over one second differed by at most 0.66% from the integral of the [fast-top estimate](https://openstax.org/books/university-physics-volume-1/pages/11-4-precession-of-a-gyroscope) mgℓ/(Iω) at 2,500, 4,000, 6,000 and 8,000 RPM. That comparison tests gyroscopic motion in a simple limit. It cannot establish the accuracy of a collision or exit rate.
 
-These counts describe this launch distribution, with 5,500–8,500 RPM and 0–20° tilt. No frequency or outcome target is used by the solver. Neither the rates nor the detailed trajectories have been validated against real battles. The checks for momentum and collision energy apply to isolated impulses, not to positional corrections, scoring or the entire battle.
+| Stadium | Release | Spin | Over | Xtreme | Burst | Outside restart | Early restart |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Xtreme | [Previous](https://github.com/Osmansiddiquer/Spinfield/commit/1d36ef93c55be7810b7e91cef58ba6400df8f282) | 179 | 22 | 37 | 25 | — | 1 |
+| Xtreme | Live rim contact | 153 | 18 | 62 | 16 | 14 | 1 |
+| Infinity | Previous | 168 | 47 | 26 | 22 | — | 1 |
+| Infinity | Live rim contact | 140 | 74 | 30 | 13 | 6 | 1 |
+
+The same launches produced 47 recoveries on Xtreme and 39 on Infinity, counting at most one per round. A recovery here means the same Bey exceeded 0.84 radians of lean and later returned below 0.40 radians while spinning faster than 30 rad/s. These thresholds only measure the results. The previous solver had no separate outside restart category.
+
+The contact surfaces are approximate. The assembly uses circular support rings, the guard uses panels and a radial cross-section, and the friction and restitution coefficients are estimates. The solver has no target exit rate. No matched physical trials establish how often real Beys would leave either arena.
 
 ## Player tilt through contact
 
@@ -70,7 +78,7 @@ A Bey must clear the rail, pass between the side posts and cross the diagonal mo
 
 The CPU commits to a launch when you press **Launch**. Try changing your approach after it learns a pattern. The simulator applies the same physics and scoring to both players.
 
-The strategy combines Spinfield’s launch guide, rally and win picks, power bands and five counter tables with **15,360 simulated rounds** on the current standard stadiums. Each of the 20 tactics faces 24 trials for each of 16 ordered type matchups on two fields. Defense uses the new trials because the original tables covered Attack, Stamina and Balance. We give a small preference to upright openings for Stamina and Defense and rail approaches for Attack. For background, see [launch techniques](https://bbxarena.com/blog/launch-techniques) and [Flat bit strategy](https://www.beybxdb.com/parts-system-guide/parts/bit/flat).
+The strategy combines Spinfield’s launch guide, rally and win picks, power bands and five counter tables with **15,360 simulated rounds** on the standard stadiums before live rim contact. Each of the 20 tactics faces 24 trials for each of 16 ordered type matchups on two fields. Defense uses the new trials because the original tables covered Attack, Stamina and Balance. We give a small preference to upright openings for Stamina and Defense and rail approaches for Attack. For background, see [launch techniques](https://bbxarena.com/blog/launch-techniques) and [Flat bit strategy](https://www.beybxdb.com/parts-system-guide/parts/bit/flat).
 
 Expert runs a background worker with independent starting phases. It narrows the field from 20 candidate plans to eight and then four. A new round uses the latest completed pass or the guide ranking. The CPU checks for overlapping start positions but never uses your upcoming aim or the actual battle seed. A change of stadium or Bey clears its memory.
 

@@ -467,7 +467,7 @@ function boundary(s,t,events,resolveWall=null){
   const along=max(start,min(1,(abs(X)*half+dz*length)/(half*half+length*length)))
   const dx=abs(X)-along*half,dy=dz-along*length,d=hypot(dx,dy)
   const inside=dz>start*length&&abs(X)*length<dz*half
-  if(!inside&&d*S>gear+.00012){s.onRail=false;s.travel=0;return}
+  if(!inside&&d*S>(resolveWall ? .046 : gear+.00012)){s.onRail=false;s.travel=0;return}
   const orient=inside?1:-1
   nx=d?orient*(side||1)*dx/d:-(side||1)
   nz=d?orient*end*dy*A/d:end*half*A/length
@@ -482,6 +482,11 @@ function boundary(s,t,events,resolveWall=null){
  // Project the tilted gear onto the same stadium geometry.
  let patch
  if(resolveWall){
+  const distance=gear-penetration
+  if(distance<=.046){
+   const radius=hypot(X+nx*distance/S,Z+nz*distance/(S*A))
+   if(resolveWall.blockRim(s,nx,nz,distance,radius))return
+  }
   if(penetration<-.012){s.onRail=false;s.travel=0;return}
   patch=resolveWall.patch(s,nx,nz,gear-penetration,nose)
   penetration+=patch.reach-gear
@@ -610,7 +615,7 @@ function move(s,t,events){
  else if(s.flight&&flightWall(s,t,events)){}
  else if((inf?-abs(s.z)/A:s.z)<-(inf?.095:.096)*S||r>.174*S)boundary(s,t,events);
  else {s.onRail=false;s.ride=false}
- if(!s.out&&(s.w<=0||u>.84)){s.w=0;s.out='Spin'}
+ if(!s.out&&s.w<=0){s.w=0;s.out='Spin'}
 }
 // Stabilize extended Infinity rallies across JS engines whose trigonometric
 // functions differ in their last bits. Snap every 1/240 s at nanometre scale.
@@ -651,7 +656,8 @@ function createRound(config,seed,playerRules,model){
    advance(a,t,events);advance(b,t,events)
    if(!a.out&&!b.out)impact(a,b,t,events)
    // A contact before both releases touch the stadium voids a Player round.
-   const restart=playerRules&&(!a.touched||!b.touched)&&(a.firstContact!==null||!!a.out||!!b.out)
+   const outside=a.out==='Outside'||b.out==='Outside'
+   const restart=outside||playerRules&&(!a.touched||!b.touched)&&(a.firstContact!==null||!!a.out||!!b.out)
    if(!restart){
     if(!a.out&&a.w<=0){a.w=0;a.out='Spin'}
     if(!b.out&&b.w<=0){b.w=0;b.out='Spin'}
@@ -661,8 +667,13 @@ function createRound(config,seed,playerRules,model){
    if(!config.quick&&(k%step===0||a.out||b.out||restart))record()
    if(a.out||b.out||restart||k===limit){
     Object.assign(round,adjudicate(a.out,b.out,restart),{firstContact:a.firstContact??null,peaks:[a.peak,b.peak],t})
-    if(!config.quick)followWinner(round,a,b,advance)
-    if(restart)round.reason=a.firstContact!==null?'Early contact':'Early exit'
+    if(!config.quick){
+     if(model&&(a.out==='Spin'||b.out==='Spin')){
+      round.endRates=[a,b].map(s=>[s.tx,s.ty,s.tz])
+     }
+     followWinner(round,a,b,advance)
+    }
+    if(restart)round.reason=outside?'Outside stadium':a.firstContact!==null?'Early contact':'Early exit'
     round.selfExit=(round.finish==='Over'||round.finish==='Xtreme')&&round.firstContact===null
     return
    }

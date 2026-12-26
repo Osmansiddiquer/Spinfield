@@ -6,7 +6,7 @@ import {battleSound} from './sound.mjs'
 import {editor,savedPair} from './editor.mjs'
 import {defaults as stockKeys,resolve} from './catalog.mjs'
 import {nominalHeight} from './trials.mjs'
-import {catchPose,settleSpin,winnerPose,tipped,finishLabel,burstMotion,piecePose} from './finish.mjs'
+import {catchPose,winnerPose,burstMotion,piecePose} from './finish.mjs'
 import {setupBatch} from './batch.mjs'
 import {releaseFor,hardHit} from './trials.mjs'
 import * as T from './three.module.min.js'
@@ -476,7 +476,7 @@ const own=$('#own')
 own.onchange=()=>{draw=true}
 function decision(r){
  const rule=score(r,own.checked)
- const label=r.selfExit?'Self-'+r.finish+' · No contact':finishLabel(r,rule)
+ const label=r.selfExit?'Self-'+r.finish+' · No contact':rule.finish+' finish'
  return {rule,label}
 }
 let trialVersion=0
@@ -559,7 +559,7 @@ dialog.onclick=e=>{if(e.target===dialog){let r=dialog.getBoundingClientRect();if
 dialog.onclose=()=>{++trialVersion;inspecting=-1;area.append(renderer.domElement);draw=true}
 function sample(i,t){
  if(!bout){let c=getConfig()[i];return [c.x/1000,c.z/1000,placing?0:c.height/1000,i?.23:-.5,c.rpm*TAU/60,...lean(i,c),0,0,0]}
- if(t>=bout.t&&tipped(bout,i))return rollPose(bout,i,specs[i],t-bout.t)
+ if(t>=bout.t&&bout.finishes?.[i]==='Spin')return rollPose(bout,i,specs[i],t-bout.t)
  if(t>bout.t&&i===bout.winner&&bout.survivor)return winnerPose(bout,t-bout.t)
  // At the live edge the next sample does not exist yet.
  if(bout.currentPose&&t===now)return bout.currentPose(i)
@@ -568,9 +568,7 @@ function sample(i,t){
   return bout.frames.slice(start,start+stride)
  }
  let f=bout.frames,len=f.length/20-1,k=min(len-1,Math.floor(t*fps)),q=k===len-1?clamp((t-k/fps)/max(1e-8,Number.isFinite(bout.t)?bout.t-k/fps:1/fps)):t*fps-k,j=k*20+i*10
- const pose=Array.from({length:stride},(_,n)=>mix(f[j+n],f[j+n+20],q))
- if(k===len-1&&t<bout.t&&tipped(bout,i))pose[4]=f[j+4]
- return pose
+ return Array.from({length:stride},(_,n)=>mix(f[j+n],f[j+n+20],q))
 }
 const up=new T.Vector3(0,1,0)
 function update(i){
@@ -589,8 +587,8 @@ function update(i){
  const tail=end?duration()-bout.t:0
  const progress=end?clamp(end/tail):0
  const continuing=end&&bout.survivor&&bout.winner===i
- const tipping=!!bout&&now>=bout.t&&tipped(bout,i)
- if(end&&!fall&&!continuing){
+ const stopped=fin==='Spin'&&now>=bout.t
+ if(end&&!fall&&!continuing&&bout.reason!=='Outside stadium'){
   p+=w*end*(1-progress**3/4)
   const drift=.04*(1-Math.exp(-end/.04))
   x+=vx*drift;z+=vz*drift
@@ -598,7 +596,7 @@ function update(i){
   if(R>limit){x*=limit/R;z*=limit/R}
   h=max(0,h+sample(i,bout.t)[9]*end-4.905*end*end)
  }
- if(fall&&!tipping){
+ if(fall&&!stopped){
   const f=clamp(end/.28),side=i?1:-1
   if(fin==='Burst'){
    bout.debris??=[]
@@ -627,25 +625,20 @@ function update(i){
    h=h*(1-a)+.014*sin(f*PI)
    // Tilt across the tray rather than through its outer wall.
    u=mix(u,-Math.sign(pose.x||side)*.8,f);v*=1-f;w*=1-.58*f
-  }else{
-   const pose=settleSpin(u,v,p,0,end)
-   u=pose[0];v=pose[1];p=pose[2];w=pose[3]
-   const drift=.06*(1-Math.exp(-end/.06))
-   x+=vx*drift;z+=vz*drift
-   h=max(0,h+sample(i,bout.t)[9]*end-4.905*end*end)
+
   }
  }
  let r=hypot(x,z/arena.aspect),y=deck??(bout?.rigid||r/arena.size<.182?ground(x,z):arena.depth*floor(.182)),len=hypot(u,v),a=len||1
  let nx=sin(len)*u/a,nz=sin(len)*v/a
  g.quaternion.setFromUnitVectors(up,new T.Vector3(nx,cos(len),nz))
  g.rotateY(-p)
- const inBowl=!!bout&&(!end||continuing||tipping)
- const clearance=inBowl?max(h,rimHeight(specs[i],x,z,u,v)):max(0,h)+max(0,.024*sin(len)-.020*cos(len))
+ const inBowl=!!bout&&(!end||continuing||stopped)
+ const clearance=inBowl?(bout.rigid?h:max(h,rimHeight(specs[i],x,z,u,v))):max(0,h)+max(0,.024*sin(len)-.020*cos(len))
  g.position.set(x*1000,(y+clearance)*1000,z*1000)
  const halo=halos[i];halo.visible=arena.size>1&&mode!==2&&!placing&&!fall
  halo.scale.setScalar(25+arena.size*5);halo.position.copy(g.position);halo.position.y+=23;halo.rotation.x=-PI/2
- const visualSpin=continuing||tipping?w:w*(1-progress**3)
- let spin=spins[i];spin.visible=playing&&visualSpin*(end?1:rate)>190&&(!fall||tipping)
+ const visualSpin=continuing||stopped?w:w*(1-progress**3)
+ let spin=spins[i];spin.visible=playing&&visualSpin*(end?1:rate)>190&&!fall
  g.visible=!spin.visible;spin.position.copy(g.position);spin.quaternion.copy(g.quaternion)
  sh.position.set(x*1000,.58,z*1000)
  let attr=sh.geometry.attributes.position
@@ -663,7 +656,7 @@ function update(i){
   }attr.needsUpdate=true
  }
  if(bout){
-  let rpm=fall&&fin==="Burst"?0:max(0,w*60/TAU),speed=hypot(vx,vz)*(fall&&!tipping?Math.exp(-end*27):1)
+  let rpm=fall&&fin==="Burst"?0:max(0,w*60/TAU),speed=hypot(vx,vz)*(fall&&!stopped?Math.exp(-end*27):1)
   panes[i].querySelectorAll('.measurement').forEach((el,j)=>{
    if(simple&&j>=2)return
    if(j===3){
@@ -738,7 +731,7 @@ function render(){
   if(now>=bout.t){
    const rule=score(bout)
    const who=j=>cpu&&j===1?'CPU':'P'+(j+1)
-   const how=bout.selfExit?who(1-i)+' self-exit ('+rule.finish+')':finishLabel(bout,rule)
+   const how=bout.selfExit?who(1-i)+' self-exit ('+rule.finish+')':rule.finish+' finish'
    result=bout.finish==='Restart'?bout.reason+' · No points':i<0?'Draw':who(i)+' wins · '+how+'  +'+rule.points
   }
   msg.classList.remove('dual')
@@ -978,7 +971,7 @@ function recordOpening(left){
  if($('#difficulty').selectedIndex!==2||typeof Worker==='undefined')return
  // Search for replies for the following round only.
  let worker
- try{worker=new Worker(new URL('./counter.mjs?live=10',import.meta.url),{type:'module'})}
+ try{worker=new Worker(new URL('./counter.mjs?live=13',import.meta.url),{type:'module'})}
  catch{return} // Keep the guide policy if this browser blocks workers.
  analysisWorker=worker
  worker.onmessage=e=>{if(analysisWorker===worker)replies=e.data}

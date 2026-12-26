@@ -13,8 +13,19 @@ for(const speed of [.1,.25,.5,1,2]){
 }
 for(const inf of [false,true]){
  configure(inf)
- const pair=[{x:-96,z:18,bearing:208,speed:.38,height:14,down:.25,tilt:10,rpm:8500},
+ const pair=[{x:-96,z:18,bearing:208,speed:.38,height:14,down:.25,tilt:10,rpm:inf?8500:7800},
  {x:98,z:-43,bearing:20,speed:.22,height:14,down:.25,tilt:6,rpm:8000}]
+ if(!inf){
+  // The former winner fixture now clears the guard. A restart must
+  // never start the three-second winner celebration or award points.
+  const out=startBattle([{...pair[0],rpm:8500},pair[1]],7)
+  out.advanceTo(150)
+  assert.equal(out.reason,'Outside stadium')
+  assert.equal(out.finish,'Restart')
+  assert.equal(out.winner,-1)
+  assert.equal(out.points,0)
+  assert.equal(out.survivor,undefined)
+ }
  for(const run of [startBattle,simulate,rigidBattle]){
   const r=run(pair,inf?2:7)
   r.advanceTo?.(150)
@@ -31,10 +42,10 @@ for(const inf of [false,true]){
 }
 console.log('Three real seconds across five speeds. Winner motion leaves both results and match events unchanged.')
 
-const {winnerPose,settleSpin,tipped,finishLabel}=await import('../dist/finish.mjs')
+const {winnerPose}=await import('../dist/finish.mjs')
 for(const inf of [false,true]){
  configure(inf)
- const r=startBattle([{x:-96,z:18,bearing:208,speed:.38,height:14,down:.25,tilt:10,rpm:8500},
+ const r=startBattle([{x:-96,z:18,bearing:208,speed:.38,height:14,down:.25,tilt:10,rpm:inf?8500:7800},
  {x:98,z:-43,bearing:20,speed:.22,height:14,down:.25,tilt:6,rpm:8000}],inf?2:7)
  r.advanceTo(150)
  const terminal=r.currentPose(r.winner)
@@ -51,13 +62,4 @@ for(const inf of [false,true]){
  for(const j of [4,7,8,9])assert.equal(Math.abs(winnerPose(r,3)[j]),0)
  assert.deepEqual(r.currentPose(r.winner),terminal)
 }
-const tip={frames:Array(40).fill(0),finishes:['Spin',''],winner:1}
-tip.frames[25]=.85
-assert.ok(tipped(tip,0))
-assert.equal(finishLabel(tip,{finish:'Spin'}),'Spin finish · Tip-over')
-tip.frames[25]=.2
-assert.ok(!tipped(tip,0))
-const spin=3000*Math.PI/30
-assert.equal(settleSpin(.85,0,0,spin,0)[3],spin)
-assert.equal(settleSpin(.85,0,0,spin,.85)[3],0)
-console.log('Post-score spin, phase, residual roll and tip-over labels passed.')
+console.log('Post-score winner spin and phase agree over the whole finish window.')
