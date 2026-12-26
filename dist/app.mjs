@@ -21,7 +21,7 @@ let renderer
 try{renderer=new T.WebGLRenderer({canvas:$('#scene'),antialias:true,alpha:true})}
 catch(e){$('#loading').textContent='Enable WebGL 2 to display the stadium.';throw e}
 let friend
-let bout=null,playing=false,now=0,rate=.5,mode=0,zoom=1,angle=0,pitch=.935,last=0,trails=false,draw=true,inspecting=-1
+let bout=null,playing=false,now=0,rate=.5,mode=0,zoom=1,angle=0,pitch=.935,last=0,trails=true,draw=true,inspecting=-1
 function slider(s){s.style.setProperty('--p',100*(+s.value-s.min)/(s.max-s.min)+'%')}
 const audio=battleSound(area,cam,slider)
 let placing=false, before=null
