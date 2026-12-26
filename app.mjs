@@ -1,4 +1,5 @@
-import {initFriend} from './friend.mjs?live=15'
+import {highlight,broadcast} from './highlight.mjs?live=17'
+import {initFriend} from './friend.mjs?live=17'
 import {rollPose,rimHeight} from './roll.mjs'
 import {finishSeconds,frameTime} from './physics.mjs'
 import {randomPair,planLaunch,readLaunch} from './opponent.mjs?live=14'
@@ -216,6 +217,7 @@ const pulse=new T.Mesh(new T.RingGeometry(.95,1,80),new T.MeshBasicMaterial({col
 pulse.rotation.x=-PI/2;scene.add(pulse)
 const launchIcon=launch.querySelector('svg').innerHTML
 function playerField(){
+ replayButton.hidden=playing||placing||friend?.active||!bout||bout.finish==='Restart'
  launch.disabled=playing
  launch.querySelector('span').textContent=playing?'Battling':bout?.finish==='Restart'?'Retry':'Launch'
  launch.querySelector('svg').innerHTML=playing?'':launchIcon
@@ -232,6 +234,7 @@ for(const p of panes)p.querySelector('.setup').addEventListener('input',()=>{
  if(bout?.advanceTo&&!playing)reset()
 })
 function launchRound(){
+ if(replay)return stopReplay()
  if(playing)return
  if(placing){edit();return}
  if(navigator.userActivation?.isActive)audio.unlock()
@@ -256,7 +259,36 @@ function beginBattle(config,seed){
  now=0;playing=true;last=performance.now()
  field()
 }
+// The live result and its frames stay immutable during an instant replay.
+let replay=null
+const replayButton=document.createElement('button')
+replayButton.id='instantReplay';replayButton.hidden=true
+replayButton.textContent='↻ Replay'
+$('#arena').append(replayButton)
+replayButton.onclick=()=>startReplay(false)
+function startReplay(online){
+ if(!bout||!Number.isFinite(bout.t)||bout.finish==='Restart'||replay)return
+ replay={...highlight(bout),online}
+ now=replay.start;playing=true;last=performance.now()
+ document.body.classList.add('replaying')
+ field()
+ $('#state').textContent='REPLAY'
+ launch.disabled=false;launch.querySelector('span').textContent='Skip replay'
+}
+function stopReplay(){
+ if(!replay)return
+ const {online}=replay
+ replay=null;document.body.classList.remove('replaying')
+ now=duration();playing=false;field()
+ if(online&&friend?.active)friend.finished(bout)
+}
 function stepBattle(ms){
+ if(replay){
+  now=Math.min(replay.end,now+Math.max(0,ms-last)*.001*replay.rate(now))
+  draw=true
+  if(now>=replay.end)stopReplay()
+  return
+ }
  const first=bout.events.length,frame=bout.frames.length
  const elapsed=max(0,(ms-last)/1000)
  bout.advanceTo(now+elapsed*rate)
@@ -276,6 +308,7 @@ function stepBattle(ms){
  }
  if(now>=duration()){
   if(cpu&&bout.finish==='Restart')forgetRound()
+  if(friend?.active&&bout.finish!=='Restart')return startReplay(true)
   now=duration();playing=false;field()
   if(friend?.active)friend.finished(bout)
  }
@@ -303,6 +336,7 @@ $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():docu
 if(!document.fullscreenEnabled)$('#full').hidden=true
 window.addEventListener('keydown',e=>{
  if(dialog.open||$("#workshop").open||e.repeat||$("#friendDialog[open]")||e.target.closest("#friendBar"))return
+ if(replay&&['Escape','Space'].includes(e.code)){e.preventDefault();stopReplay();return}
  if(e.target.closest('#soundPanel,#soundButton')||e.code==='Space'&&e.target.closest('#matchControls,select'))return
  if(e.code==='Escape'&&placing)edit();if(e.code==='Space'){e.preventDefault();toggle()}
  if(e.code==='KeyR'&&!friend?.locked)reset()
@@ -337,7 +371,7 @@ function sample(i,t){
  if(t>=bout.t&&bout.finishes?.[i]==='Spin')return rollPose(bout,i,specs[i],t-bout.t)
  if(t>bout.t&&i===bout.winner&&bout.survivor)return winnerPose(bout,t-bout.t)
  // At the live edge the next sample does not exist yet.
- if(bout.currentPose&&t===now)return bout.currentPose(i)
+ if(!replay&&bout.currentPose&&t===now)return bout.currentPose(i)
  if(bout.advanceTo&&t*fps>=bout.frames.length/20-1){
   const start=bout.frames.length-20+i*stride
   return bout.frames.slice(start,start+stride)
@@ -413,7 +447,7 @@ function update(i){
  const halo=halos[i];halo.visible=arena.size>1&&mode!==2&&!placing&&!fall
  halo.scale.setScalar(25+arena.size*5);halo.position.copy(g.position);halo.position.y+=23;halo.rotation.x=-PI/2
  const visualSpin=continuing||stopped?w:w*(1-progress**3)
- let spin=spins[i];spin.visible=playing&&visualSpin*(end?1:rate)>190&&!fall
+ let spin=spins[i];spin.visible=playing&&visualSpin*(replay?replay.rate(now):end?1:rate)>190&&!fall
  g.visible=!spin.visible;spin.position.copy(g.position);spin.quaternion.copy(g.quaternion)
  sh.position.set(x*1000,.58,z*1000)
  let attr=sh.geometry.attributes.position
@@ -470,8 +504,9 @@ function render(){
  }
  if(mode===0&&Math.abs(sin(angle*2))>.001)d*=1+.21*Math.abs(sin(angle*2))
  cam.position.set(sin(angle)*cos(pitch),sin(pitch),cos(angle)*cos(pitch)).multiplyScalar(d/zoom).add(target)
+ if(replay)broadcast(replay,bout,now,cam,target,tops,W/H)
  cam.aspect=W/H;cam.updateProjectionMatrix();cam.lookAt(target)
- let cache=mode!==2&&pitch>.83
+ let cache=!replay&&mode!==2&&pitch>.83
  backdrop.hidden=!cache
  if(cache){
   let key=[target.y,d,arena.infinity,arena.size,arena.grade,arena.center,W,H,ratio,angle,pitch,zoom,mode].join(',')
@@ -502,7 +537,7 @@ function render(){
 function tick(ms){
  if(playing)stepBattle(ms)
  last=ms
- if(draw){render();audio.update({bout,now,playing,rate,placing});draw=false}
+ if(draw){render();audio.update({bout,now:replay?duration():now,playing:playing&&!replay,rate,placing});draw=false}
  requestAnimationFrame(tick)
 }
 new ResizeObserver(()=>draw=true).observe(area);window.onresize=()=>draw=true
@@ -625,7 +660,7 @@ function recordOpening(left){
  if($('#difficulty').selectedIndex!==2||typeof Worker==='undefined')return
  // Search for replies for the following round only.
  let worker
- try{worker=new Worker(new URL('./counter.mjs?live=15',import.meta.url),{type:'module'})}
+ try{worker=new Worker(new URL('./counter.mjs?live=17',import.meta.url),{type:'module'})}
  catch{return} // Keep the trained policy if this browser blocks workers.
  analysisWorker=worker
  worker.onmessage=e=>{if(analysisWorker===worker)replies=e.data}
@@ -687,6 +722,7 @@ friend=initFriend({
   beginBattle(config,seed)
  },
  exit(){
+  if(replay)stopReplay()
   playing=false
   if(placing)edit()
   if(hypot(pos[0].x-pos[1].x,pos[0].z-pos[1].z)<58){restorePoints();rememberPositions();sync()}

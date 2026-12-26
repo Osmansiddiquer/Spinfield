@@ -1,3 +1,4 @@
+import {disk} from './rail.mjs'
 // Assembled-body support shared by live play and post-score motion.
 import {arena,ground,floor,shape,applyImpulse,finishSeconds,stride,fps,tractionAt} from './physics.mjs'
 import {rotor,drift,contact,solve,solveParts,impulse} from './dynamics.mjs'
@@ -16,7 +17,7 @@ function sections(s){
  rings=[[s.bit.id.startsWith('G')?.00035:.00395+b,s.gear,.19],
   [.010+b,s.gear+.001,.19],[.0143+b,.018,.19],[.0201+o,.939*r,.24],
   [.02145+o,r,.24],[.02565+o,r,.24],[.0284+o,.888*r,.24],[.03+o,.016,.20]]
- if(s.bit.id==='DB')rings.unshift([.0064,.0116,.19])
+ if(s.bit.id==='DB')rings.unshift(...disk.map(([r,h])=>[h,r,.19]))
  if(!profiles.has(s.bit))profiles.set(s.bit,new WeakMap())
  const blades=profiles.get(s.bit)
  if(!blades.has(s.blade))blades.set(s.blade,new Map())

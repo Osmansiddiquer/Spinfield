@@ -1,3 +1,5 @@
+import {disk} from './rail.mjs'
+import {coverTransform} from './cover.mjs'
 import {frontWall} from './finish.mjs'
 import * as T from './three.module.min.js'
 import {overLip,specs,TAU,PI,sweep,infinityReturn,trimAngle,cx,cz,bend,rail,floor,stockFloor,transition,arena,groove,grooveDepth,tractionAt,liftAt} from './physics.mjs'
@@ -105,7 +107,13 @@ function lowerAssembly(ratchet,bit,s){
   const y=9.65+base
   poly(f,[[shoulder-.55,-.86],[gear+.33,-.56],[gear+.33,.56],[shoulder-.55,.86]],lower,y-lower,plastic,.11)
  }
- if(b.id==='DB')radial(bit,[[6,7.2],[11.6,6.4],[12,6.9],[12,8.2],[6.3,9.7]],plastic)
+ if(b.id==='DB'){
+  radial(bit,[...disk,disk[0]].map(([r,h])=>[r*1000,h*1000]),plastic)
+  for(let i=0;i<4;i++){
+   const f=group(bit);f.rotation.y=i*PI/2
+   box(f,plastic,9,10.9,0,3.4,1.45,2.2)
+  }
+ }
  ring(bit,cap,gear+.76,10+base,.38)
  cyl(bit,cap,3.45,3.3,15+base,7.4)
  cyl(bit,plastic,s.resistance<.8?3.62:4.16,3.62,14+base,3.2)
@@ -285,6 +293,11 @@ const band=(r,inf)=>inf?-.058*Math.exp(-pow((r-107)/1.6,2))+.12*Math.exp(-pow((r
 // Deform only the playing surface. The walls and pockets follow the
 // outer lip, while the gear rack follows the floor beneath each tooth.
 export function reshape(g,depth){
+ for(const [part,object] of Object.entries(g.userData.guards)){
+  const {scale,offset}=coverTransform(g.scale.x,part)
+  object.scale.y=scale
+  object.position.y=offset*1000
+ }
  const info=g.userData,delta=depth-1,offset=delta*dishHeight(190)
  // The catch tray follows the shell even if scale changes at fixed depth.
  if(info.tray){
@@ -427,7 +440,7 @@ function chamber(g,points,y){
 function lip(g,inf){
  let r=inf?154:159,y=inf?113:107
  let plastic=coat(0xcad5eb,.44,.075),edge=plain(0xe3f3ff,.52)
- let opening=group(g);if(inf)opening.scale.z=1/1.15
+ let opening=g.userData.guards.lip=group(g);if(inf)opening.scale.z=1/1.15
  radial(opening,[[r,y-7],[r,y],[r+4,y+1],[r+10,y-2],[r+23,y-5]],plastic,180)
  ring(opening,edge,r,y,.93,200);ring(opening,plain(0x8092a7,.37),r+5,y,.63,200)
 }
@@ -442,23 +455,25 @@ function infinityBowl(){
   surface(g,[points.map(([x,z])=>[x,22,z]),points.map(([x,z])=>{let k=191/Math.hypot(x,z);return [x*k,22,z*k]})],black)
  }
  dish(g,true);track(g,true)
+ const guards=g.userData.guards={infinity:group(g),ends:group(g)}
  for(let sign of [-1,1]){
   let end=group(g);end.rotation.y=sign>0?0:PI
+  const shield=group(guards.ends);shield.rotation.y=end.rotation.y
   for(let k of [-1,1]){
    chamber(end,[...overLip(true),[188,118],[189,191],[174,211],[121,211],[100,194]].map(([x,z])=>[k*x,z]),26)
    let f=group(end);f.position.set(k*188,33,193)
    box(f,dark,0,0,0,27,8,32);box(f,black,0,5,0,18,5,21)
    for(let m=-1;m<=1;m++)box(f,steel,m*4,8,0,.7,.8,11)
    let wall=[[75,180],[98,201],[99,224],[89,237]]
-   tube(end,wall.map(([x,z])=>[k*x,42,z]),1.5,edge,false)
-   surface(end,[wall.map(([x,z])=>[k*x,28,z]),wall.map(([x,z])=>[k*x,79,z-10])],glass)
+   tube(shield,wall.map(([x,z])=>[k*x,42,z]),1.5,edge,false)
+   surface(shield,[wall.map(([x,z])=>[k*x,28,z]),wall.map(([x,z])=>[k*x,79,z-10])],glass)
   }
   chamber(end,[[-64,174],[64,174],[81,197],[81,222],[71,232],[-71,232],[-81,222],[-81,197]],29)
   for(let k=-3;k<=3;k++)box(end,dark,k*18,31.4,209,2,1,29)
-  surface(end,[[[-173,28,240],[173,28,240]],[[-164,64,215],[164,64,215]],[[-134,98,167],[134,98,167]],[[-90,104,126],[90,104,126]]],glass)
+  surface(shield,[[[-173,28,240],[173,28,240]],[[-164,64,215],[164,64,215]],[[-134,98,167],[134,98,167]],[[-90,104,126],[90,104,126]]],glass)
  }
- rim(g,body,[[1,26],[1,59],[.94,87],[.81,102],[.74,105]],glass)
- for(let [k,y] of [[1,27],[1,59],[.94,87],[.81,102]])tube(g,body.map(([x,z])=>[x*k,y,z*k]),1.45,edge)
+ rim(guards.infinity,body,[[1,26],[1,59],[.94,87],[.81,102],[.74,105]],glass)
+ for(let [k,y] of [[1,27],[1,59],[.94,87],[.81,102]])tube(guards.infinity,body.map(([x,z])=>[x*k,y,z*k]),1.45,edge)
  lip(g,true);return g
 }
 export function stadium(inf=false){
@@ -473,7 +488,8 @@ export function stadium(inf=false){
   surface(g,[points.map(([x,z])=>[x,23,z]),points.map(([x,z])=>{let k=193/Math.hypot(x,z);return [x*k,24,z*k]})],coat(0xafbacc,.13))
  }
  radial(g,[[182,12],[192,25],[196,29],[204,24],[208,22]],white,192)
- dish(g);track(g);lip(g,false)
+ dish(g);track(g)
+ const guard=group(g);g.userData.guards={xtreme:guard};lip(g,false)
  for(let k of [-1,1]){
   chamber(g,[...overLip(false),[194,113],[207,134],[207,167],[175,202],[126,202]].map(([x,z])=>[k*x,z]),27.3)
   let mount=group(g);mount.position.set(k*128,0,-178);mount.rotation.y=-k*.54
@@ -490,11 +506,11 @@ export function stadium(inf=false){
  for(let [a,b] of [[0,3],[5,6],[7,8],[10,12]]){
   let p=shroud.concat([shroud[0]]).slice(a,b+1)
   let layer=(s,y)=>p.map(([x,z])=>[x*s,y,z*s])
-  surface(g,[layer(1.03,22),layer(1.018,49),layer(.957,88),layer(.903,103)],glass)
-  surface(g,[layer(.903,103),layer(.87,106),layer(.82,107)],clear)
-  tube(g,layer(.904,103),1.55,edge,false);tube(g,layer(.82,107),.93,light,false)
-  tube(g,layer(1.018,49),.85,edge,false)
-  for(let [x,z] of [p[0],p.at(-1)])tube(g,[[x*1.03,22,z*1.03],[x*1.018,49,z*1.018],[x*.957,88,z*.957],[x*.903,103,z*.903],[x*.82,107,z*.82]],1.3,edge,false)
+  surface(guard,[layer(1.03,22),layer(1.018,49),layer(.957,88),layer(.903,103)],glass)
+  surface(guard,[layer(.903,103),layer(.87,106),layer(.82,107)],clear)
+  tube(guard,layer(.904,103),1.55,edge,false);tube(guard,layer(.82,107),.93,light,false)
+  tube(guard,layer(1.018,49),.85,edge,false)
+  for(let [x,z] of [p[0],p.at(-1)])tube(guard,[[x*1.03,22,z*1.03],[x*1.018,49,z*1.018],[x*.957,88,z*.957],[x*.903,103,z*.903],[x*.82,107,z*.82]],1.3,edge,false)
  }
  for(let [k,y] of [[1,24],[1.007,29],[.977,31],[.951,32]])tube(g,base.map(([x,z])=>[k*x,y,k*z]),1.36,y==29?light:edge)
  for(let sign of [-1,1]){
@@ -522,7 +538,7 @@ export function spinning(i,s=specs[i]){
  let r=s.r*1000-.46
  const offset=s.offset*1000
  radial(g,[[s.tip*1000,0],[s.gear*1000,4],[s.gear*1000,10+s.bit.lift]],lower,48)
- if(s.bit.id==='DB')ring(g,lower,11,7,1)
+ if(s.bit.id==='DB')ring(g,lower,11.2,10.9,.8)
  radial(g,[[6,10+s.bit.lift],[15,14+s.bit.lift],[17,18+offset]],hub,48)
  let rotor=group(g);rotor.position.y=offset
  let parts=[
