@@ -213,20 +213,24 @@ pulse.rotation.x=-PI/2;scene.add(pulse)
 const launchIcon=launch.querySelector('svg').innerHTML
 function playerField(){
  launch.disabled=playing
- launch.querySelector('span').textContent=playing?'Battling':bout?.finish==='Restart'?'Retry':bout?'Next round':'Launch'
+ launch.querySelector('span').textContent=playing?'Battling':bout?.finish==='Restart'?'Retry':'Launch'
  launch.querySelector('svg').innerHTML=playing?'':launchIcon
  $('#state').textContent=playing?'LIVE':bout?.finish==='Restart'?'RELAUNCH':bout?'FINISH':'READY'
  for(const el of all('#stadia,#reset,.portrait,.editBuild,#playMode button'))el.disabled=playing
  showControls()
  $('#caption').hidden=!!bout
- all('.setup').forEach(e=>e.hidden=!!bout)
- all('.live').forEach(e=>e.hidden=!bout)
+ all('.setup').forEach(e=>e.hidden=playing||placing)
+ all('.live').forEach(e=>e.hidden=!playing)
  draw=true
 }
+// Keep the result visible until the player starts editing the next release.
+for(const p of panes)p.querySelector('.setup').addEventListener('input',()=>{
+ if(bout?.advanceTo&&!playing)reset()
+})
 function launchRound(){
  if(playing)return
  if(placing){edit();return}
- if(bout){reset();return}
+ if(bout)reset()
  if(navigator.userActivation?.isActive)audio.unlock()
  const config=getConfig()
  if(cpu){
@@ -518,6 +522,7 @@ function sync(){
  draw=true
 }
 function edit(){
+ if(bout?.advanceTo&&!playing)reset()
  placing=!placing;$('#stadia').disabled=placing;document.body.classList.toggle('placing',placing);showControls()
  if(placing){before=[mode,pitch,angle,zoom];mode=1;pitch=1.5707;angle=0;zoom=1;sync()}
  else { [mode,pitch,angle,zoom]=before;rememberPositions() }
@@ -610,7 +615,7 @@ function recordOpening(left){
 function showControls(){
  const locked=placing||playing
  for(const button of all('#matchControls button'))button.disabled=locked
- cpuPanel.hidden=!cpu||!!bout
+ cpuPanel.hidden=!cpu||playing
 }
 function setCPU(on){
  if(cpu===on||placing||playing)return
