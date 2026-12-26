@@ -738,7 +738,3 @@ body:not(.player) :is(#playerRoster,.simpleHelp){display:none}
 }
 #cpuPanel .ready{display:flex;align-items:center;gap:8px;color:#d6dfeb;font:600 14px Barlow}
 #cpuPanel .ready:before{content:'';width:7px;height:7px;border-radius:50%;background:var(--lime)}
-
-.player .fine .flower{min-height:30px;color:var(--accent);border:1px solid currentColor;border-radius:6px;font:600 14px Barlow;background:#131923;padding:4px 6px}
-.player .fine .flower[aria-pressed=true]{background:var(--accent);color:#09111e;border-color:var(--accent)}
-@media(max-width:600px){.player .fine .flower{font-size:12px}}

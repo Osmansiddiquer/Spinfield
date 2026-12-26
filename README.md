@@ -2,7 +2,7 @@
 
 **[Play Spinfield on GitHub Pages](https://osmansiddiquer.github.io/Spinfield/)**
 
-Spinfield is a 3D spinning-top simulator. Choose Xtreme or Infinity, set your launch and launch a live battle. The default speed is **0.5×**. Choose any of the five speeds from 0.1× to 2× during play.
+Spinfield is a 3D spinning-top simulator. Choose Xtreme or Infinity, set your launch and battle live. The default speed is **0.5×**. Choose any of the five speeds from 0.1× to 2× during play.
 
 ## Play
 
@@ -12,11 +12,9 @@ The public site opens in Player mode with two different random stock Beys. **Shu
 - **CPU** puts you on the left as P1. Choose a difficulty on the right and press **Launch**. The CPU keeps its launch private until the battle starts.
 - **Lab** is available in the local build on `main`. Review replays, customize parts, stadium geometry, traction and rail grip, run batches, or explore the Guide. Try **Examples → Infinite Dash** to inspect the rail returns in slow motion.
 
-## Flower launch
+## Tilt through contact
 
-Pick Dran Sword, Shark Edge, Phoenix Wing or Dran Buster. Open **Placement & aim → Flower launch**. The colored line shows the tip’s first 3.8 simulated seconds by itself. **Done** keeps the settings. The actual battle starts from those settings and collisions can change the path.
-
-A tilted flat tip touches the floor off its spin axis. Friction at that point redirects the Bey while the sloped floor guides it back downhill. A fast, wide tip tends to build sideways speed and run out to the rail. These presets use 1,600–1,800 RPM to trade power and stamina for repeated passes through the center. They are specific to the simulated stock builds and bowls.
+The launch tilt and direction set the initial spin axis. A collision changes its turning rate according to the impulse, contact height and remaining spin. The axis keeps moving through the impact and any hop that follows. Later hits can increase, redirect or reduce the lean. The 35 ms response time and contact heights are model estimates.
 
 ## Over finishes
 

@@ -16,7 +16,8 @@ assert.throws(()=>startBattle([{...pair[0],height:NaN},pair[1]]),RangeError)
 
 for(const infinity of [false,true]){
  configure(infinity)
- for(const seed of [1,18,73,12345]){
+ const burstSeed=infinity?2:7
+ for(const seed of [1,18,73,12345,burstSeed]){
   const live=startBattle(pair,seed)
   assert.equal(live.frames.length,20)
   assert.equal(live.t,Infinity)
@@ -33,7 +34,7 @@ for(const infinity of [false,true]){
   const count=frames.length
   live.advanceTo(150)
   assert.equal(frames.length,count)
-  if(seed===1){
+  if(seed===burstSeed){
    assert.equal(live.finish,'Burst')
    assert.equal(live.points,2)
    const e=live.events.find(e=>e[1]==='Burst')
@@ -78,24 +79,10 @@ for(const i of [0,1]){
 }
 console.log('Player caps, live timing, early contact, lock travel, separation and finish ordering passed.')
 
-const {flowerLaunch,soloPath,pocketDepth}=await import('../dist/physics.mjs')
+const {pocketDepth}=await import('../dist/physics.mjs')
 const {settleSpin,burstMotion,piecePose}=await import('../dist/finish.mjs')
 for(const inf of [false,true]){
  configure(inf)
- for(const key of ['DS/3-60/F','SE/3-60/LF','PW/9-60/GF','DB/1-60/A']){
-  for(const side of [0,1]){
-   const cfg=flowerLaunch(key,side),path=soloPath(cfg,side)
-   assert.equal(path.length,228)
-   let outside=true,passes=0
-   for(const [x,z] of path){
-    const radius=Math.hypot(x,z)
-    assert.ok(radius<.112)
-    if(radius<.020&&outside){passes++;outside=false}
-    if(radius>.040)outside=true
-   }
-   assert.ok(passes>=4)
-  }
- }
  for(const end of inf?[-1,1]:[1])for(const side of [-1,1]){
   const cfg=[{x:125*side,z:60*end,rpm:8500,tilt:1,height:inf?35:28,down:0,bearing:end>0?180:0,speed:3},
    {x:-105*side,z:-35*end,rpm:8000,tilt:0,height:0,down:0,bearing:0,speed:0}]
@@ -112,7 +99,7 @@ for(const inf of [false,true]){
   low.advanceTo(.075)
   assert.ok(!low.events.some(e=>e[1]==='Entry'&&e[3]==='Over'))
  }
- const burst=startBattle(pair,1)
+ const burst=startBattle(pair,inf?2:7)
  burst.advanceTo(150)
  const [, ,i,,, ,split]=burst.events.find(e=>e[1]==='Burst')
  const motion=burstMotion(burst.currentPose(i),specs[i],split,joint.travel)
@@ -132,4 +119,30 @@ for(const inf of [false,true]){
   prev=next
  }
 }
-console.log('Both bowls, all six side pockets, 16 solo flower launches and both finish animations passed.')
+console.log('Both bowls, all six side pockets, and both finish animations passed.')
+// Sample the actual live axis either side of contact, at solver resolution.
+// The angle can continue precessing during the impact step. The later
+// deflection must also be present, including when the hit lifts a Bey.
+for(const inf of [false,true]){
+ configure(inf)
+ for(const seed of [1,2,3,18,73]){
+  const probe=startBattle(pair,seed)
+  probe.advanceTo(1)
+  const hit=probe.events.find(e=>e[1]==='Hit')
+  assert.ok(hit&&hit[2]>.05)
+  const step=Math.round(hit[0]/dt)
+  const live=startBattle(pair,seed)
+  function axes(offset){
+   live.advanceTo((step+offset+.01)*dt)
+   return [0,1].map(i=>live.currentPose(i).slice(5,7))
+  }
+  const before=axes(-1),contact=axes(0),later=axes(96)
+  for(const i of [0,1]){
+   const [x,z]=contact[i]
+   assert.ok(Math.hypot(...before[i])>.05)
+   assert.ok(Math.hypot(x-before[i][0],z-before[i][1])<.0002)
+   assert.ok(Math.hypot(x-later[i][0],z-later[i][1])>.001)
+  }
+ }
+}
+console.log('Continuous tilt through first impact and subsequent deflection passed on both stadiums.')

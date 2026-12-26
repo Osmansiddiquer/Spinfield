@@ -1,6 +1,6 @@
 // Evaluate the previous opening in a separate simulation. The real round seed
 // and the player's next controls never enter this worker.
-import {configure,simulate} from './physics.mjs?live=2'
+import {configure,simulate} from './physics.mjs?live=3'
 import {candidatesFor} from './opponent.mjs'
 
 export function studyReply({keys,infinity,previous,left},onProgress=()=>{}){
