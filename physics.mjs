@@ -149,7 +149,7 @@ function make(i,config,rand){
  }
  // Keep a stable object layout across builds and contacts during large batches.
  const model=config.build?resolve(config.build):specs[i]
- return {I:model.I,bit:model.bit,blade:model.blade,bladeI:model.bladeI,drag:model.drag,gear:model.gear,mass:model.mass,mu:model.mu,offset:model.offset,r:model.r,relI:model.relI,resistance:model.resistance,ring:model.ring,ringI:model.ringI,tip:model.tip,vertices:model.vertices,
+ return {I:model.I,bit:model.bit,rat:model.rat,blade:model.blade,bladeI:model.bladeI,drag:model.drag,gear:model.gear,mass:model.mass,mu:model.mu,offset:model.offset,r:model.r,relI:model.relI,resistance:model.resistance,ring:model.ring,ringI:model.ringI,tip:model.tip,vertices:model.vertices,
  touched:(config.height??14)<=0,separation:null,cause:null,chain:null,dash:undefined,dashWall:null,flight:null,lastMesh:undefined,lastWall:undefined,lineExit:null,passage:null,streak:0,wall:null,firstContact:null,i,x,z,vx,vz,
  y:(config.height??14)/1000,vy:-(config.down??.25),w:rpm*TAU/60,p:a,ux,uz,tiltRateX:0,tiltRateZ:0,q:0,dq:0,peak:0,cool:0,out:'',onRail:false,travel:0,ride:false};
 }
@@ -193,7 +193,7 @@ export function stepLock(s,t,events){
  s.peak=max(s.peak,s.q)
  // Adjust blade phase without changing total angular momentum.
  s.p+=(s.q-q0)*s.ringI/s.I
- events.push([t,'Lock',s.i,s.q,s.dq])
+ if(q0||s.q||s.dq)events.push([t,'Lock',s.i,s.q,s.dq])
 }
 function shape(s,ring){
  let part=ring?s.ring:s.vertices,angle=s.p-(ring?s.q+(s.separation?.turn??0):0)
@@ -669,7 +669,7 @@ function createRound(config,seed,playerRules,model){
     Object.assign(round,adjudicate(a.out,b.out,restart),{firstContact:a.firstContact??null,peaks:[a.peak,b.peak],t})
     if(!config.quick){
      if(model&&(a.out==='Spin'||b.out==='Spin')){
-      round.endRates=[a,b].map(s=>[s.tx,s.ty,s.tz])
+      round.endRates=[a,b].map(s=>[s.tx,s.ty,s.tz,s.q])
      }
      followWinner(round,a,b,advance)
     }

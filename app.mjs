@@ -1,3 +1,4 @@
+import {initFriend} from './friend.mjs?live=15'
 import {rollPose,rimHeight} from './roll.mjs'
 import {finishSeconds,frameTime} from './physics.mjs'
 import {randomPair,planLaunch,readLaunch} from './opponent.mjs?live=14'
@@ -15,6 +16,7 @@ const {sin,cos,min,max,hypot,PI}=Math,clamp=(x,l=0,h=1)=>min(h,max(l,x)), mix=(a
 let renderer
 try{renderer=new T.WebGLRenderer({canvas:$('#scene'),antialias:true,alpha:true})}
 catch(e){$('#loading').textContent='Enable WebGL 2 to display the stadium.';throw e}
+let friend
 let bout=null,playing=false,now=0,rate=.5,mode=0,zoom=1,angle=0,pitch=.935,last=0,trails=false,draw=true,inspecting=-1
 function slider(s){s.style.setProperty('--p',100*(+s.value-s.min)/(s.max-s.min)+'%')}
 const audio=battleSound(area,cam,slider)
@@ -116,7 +118,7 @@ function usePair(keys){
  draw=true
 }
 const openEditor=editor(renderer,selectBeys,()=>{draw=true})
-panes.forEach((p,i)=>p.querySelector('.editBuild').onclick=()=>{if(playing)toggle();openEditor(i,specs)})
+panes.forEach((p,i)=>p.querySelector('.editBuild').onclick=()=>{if(friend?.locked||friend?.hidden(i))return;if(playing)toggle();openEditor(i,specs)})
 let anchors=null
 function rememberPositions(){
  anchors=pos.map(p=>[p.x/arena.size,p.z/(arena.size*arena.aspect)])
@@ -124,7 +126,7 @@ function rememberPositions(){
 function resizedPositions(){
  const {size:S,aspect:A}=arena
  let target=anchors.map(([x,z])=>[Math.round(x*S),Math.round(z*S*A)])
- if(!cpu&&hypot(target[0][0]-target[1][0],target[0][1]-target[1][1])<58){
+ if(!cpu&&!friend?.active&&hypot(target[0][0]-target[1][0],target[0][1]-target[1][1])<58){
   // Give the top nearer the center room by shifting it toward the center
   // or continuing past it. Keep both launches within the bowl.
   let i=hypot(...target[0])>=hypot(...target[1])?0:1
@@ -232,8 +234,9 @@ for(const p of panes)p.querySelector('.setup').addEventListener('input',()=>{
 function launchRound(){
  if(playing)return
  if(placing){edit();return}
- if(bout)reset()
  if(navigator.userActivation?.isActive)audio.unlock()
+ if(friend?.active)return friend.lock()
+ if(bout)reset()
  const config=getConfig()
  if(cpu){
   // Only check the current slot for overlap. Never copy the CPU plan into P2 controls.
@@ -241,7 +244,11 @@ function launchRound(){
   config[1]=planLaunch({keys:keysNow(),infinity:arena.infinity,previous:lastRead,
    level:$('#difficulty').selectedIndex,left:{x,z},replies}).launch
  }
- bout=startBattle(config,crypto.getRandomValues(new Uint32Array(1))[0])
+ beginBattle(config,crypto.getRandomValues(new Uint32Array(1))[0])
+}
+function beginBattle(config,seed){
+ bout=startBattle(config,seed)
+ bout.releaseHeight=max(...config.map(c=>c.height))
  if(cpu)recordOpening(config[0])
  bout.bits=specs.map(s=>s.bit.id)
  bout.rpmScale=playerMaxRPM
@@ -270,6 +277,7 @@ function stepBattle(ms){
  if(now>=duration()){
   if(cpu&&bout.finish==='Restart')forgetRound()
   now=duration();playing=false;field()
+  if(friend?.active)friend.finished(bout)
  }
 }
 const field=playerField
@@ -294,10 +302,10 @@ $('#trail').onclick=()=>{trails=!trails;$('#trail').setAttribute('aria-pressed',
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
 if(!document.fullscreenEnabled)$('#full').hidden=true
 window.addEventListener('keydown',e=>{
- if(dialog.open||$("#workshop").open||e.repeat)return
+ if(dialog.open||$("#workshop").open||e.repeat||$("#friendDialog[open]")||e.target.closest("#friendBar"))return
  if(e.target.closest('#soundPanel,#soundButton')||e.code==='Space'&&e.target.closest('#matchControls,select'))return
  if(e.code==='Escape'&&placing)edit();if(e.code==='Space'){e.preventDefault();toggle()}
- if(e.code==='KeyR')reset()
+ if(e.code==='KeyR'&&!friend?.locked)reset()
 })
 function quietPage(){
  audio.update({bout,now,playing:false,rate,placing})
@@ -339,7 +347,7 @@ function sample(i,t){
 }
 const up=new T.Vector3(0,1,0)
 function update(i){
- const conceal=cpu&&i===1&&!bout
+ const conceal=!bout&&(cpu&&i===1||friend?.hidden(i))
  shadows[i].visible=!conceal
  if(conceal){
   tops[i].visible=spins[i].visible=marks[i].visible=halos[i].visible=false
@@ -400,7 +408,7 @@ function update(i){
  g.quaternion.setFromUnitVectors(up,new T.Vector3(nx,cos(len),nz))
  g.rotateY(-p)
  const inBowl=!!bout&&(!end||continuing||stopped)
- const clearance=inBowl?(bout.rigid?h:max(h,rimHeight(specs[i],x,z,u,v))):max(0,h)+max(0,.024*sin(len)-.020*cos(len))
+ const clearance=inBowl?(bout.rigid?h:max(h,rimHeight(specs[i],x,z,u,v,p))):max(0,h)+max(0,.024*sin(len)-.020*cos(len))
  g.position.set(x*1000,(y+clearance)*1000,z*1000)
  const halo=halos[i];halo.visible=arena.size>1&&mode!==2&&!placing&&!fall
  halo.scale.setScalar(25+arena.size*5);halo.position.copy(g.position);halo.position.y+=23;halo.rotation.x=-PI/2
@@ -448,7 +456,7 @@ function render(){
  const target=new T.Vector3(0,29+17*(arena.depth-1),(arena.infinity?6:20)*arena.size)
  let d=max(535*H/W,arena.infinity?(mode===1?683:604):(mode===1?513:464))*1.867*arena.size
  // Widen and raise the frame for the drop, then ease back to the bowl.
- const release=cpu?pos[0].height:Math.max(...pos.map(c=>c.height))
+ const release=friend?.active?(bout?.releaseHeight??pos[friend.seat].height):cpu?pos[0].height:Math.max(...pos.map(c=>c.height))
  if(!placing&&mode!==2&&release>100){
   const time=Math.sqrt(2*release/9810)
   const x=clamp((now-time+.1)/.52),blend=1-x*x*(3-2*x)
@@ -456,7 +464,7 @@ function render(){
   target.y+=lift*.46
   d+=lift*(.93+Math.cos(pitch)*.65)
  }
- if(mode===2&&(bout||!cpu)){
+ if(mode===2&&(bout||!cpu&&!friend?.active)){
   const a=tops[0].position,b=tops[1].position
   target.lerpVectors(a,b,.5);target.y+=13;d=max(300,(a.distanceTo(b)+121)*2.15*max(1,H/W))
  }
@@ -485,7 +493,7 @@ function render(){
    const rule=score(bout)
    const who=j=>cpu&&j===1?'CPU':'P'+(j+1)
    const how=bout.selfExit?who(1-i)+' self-exit ('+rule.finish+')':rule.finish+' finish'
-   result=bout.finish==='Restart'?bout.reason+' · No points':i<0?'Draw':who(i)+' wins · '+how+'  +'+rule.points
+   result=bout.finish==='Restart'?bout.reason+' · No points':i<0?'Draw':who(i)+' wins · '+how+(friend?.active?'':'  +'+rule.points)
   }
   msg.classList.remove('dual')
   msg.classList.toggle('burst',!!result&&bout.finish==='Burst')
@@ -511,7 +519,7 @@ function place(i,x,z){
  z=max(z,-limit);if(inf)z=min(z,limit)
  x*=S;z*=S*A
  let b=pos[1-i];x=Math.round(x);z=Math.round(z)
- if(cpu||hypot(x-b.x,z-b.z)>=58){pos[i].x=x;pos[i].z=z}
+ if(cpu||friend?.active||hypot(x-b.x,z-b.z)>=58){pos[i].x=x;pos[i].z=z}
 }
 function sync(){
  for(const p of pos)p.height=clamp(p.height,0,playerMaxHeight)
@@ -529,6 +537,7 @@ function sync(){
  draw=true
 }
 function edit(){
+ if(friend?.locked)return
  if(bout?.advanceTo&&!playing)reset()
  placing=!placing;$('#stadia').disabled=placing;document.body.classList.toggle('placing',placing);showControls()
  if(placing){before=[mode,pitch,angle,zoom];mode=1;pitch=1.5707;angle=0;zoom=1;sync()}
@@ -539,13 +548,14 @@ function edit(){
  $('#reset').title=placing?'Restore both release settings':'Reset battle (R)'
  $('#reset').setAttribute('aria-label',$('#reset').title)
  launch.querySelector('span').textContent=placing?'Done':'Launch'
+ friend?.sync()
  draw=true
 }
 function guides(){
  const W=area.clientWidth,H=area.clientHeight
  map.width=W*2;map.height=H*2;const c=map.getContext('2d');c.scale(2,2)
  handles=pos.map((p,i)=>{
-  if(cpu&&i===1)return null
+  if(cpu&&i===1||friend?.hidden(i))return null
   let center=tops[i].localToWorld(new T.Vector3(0,24,0)).project(cam)
   let x=(center.x+1)*W/2,z=(1-center.y)*H/2,r=max(18,H*.059/arena.size),a=p.bearing*PI/180
   let l=r+min(H,W)*(.072+.049*p.speed),ex=x+l*sin(a),ez=z-l*cos(a)
@@ -571,7 +581,7 @@ function coords(e){let r=map.getBoundingClientRect();return [e.clientX-r.left,e.
 map.onpointerdown=e=>{
  let [x,z]=coords(e)
  for(let key of ['tilt','position','aim'])for(let [i,h] of handles.entries()){
-  if(cpu&&i===1)continue
+  if(cpu&&i===1||friend?.hidden(i))continue
   const [hx,hz,hit]=key==='tilt'?[h.tx,h.tz,11]:key==='aim'?[h.ex,h.ez,17]:[h.x,h.z,h.r+2]
   if(hypot(x-hx,z-hz)<hit){
    action={i,key,dx:x-h.x,dz:z-h.z};map.setPointerCapture(e.pointerId);e.stopPropagation();return
@@ -615,7 +625,7 @@ function recordOpening(left){
  if($('#difficulty').selectedIndex!==2||typeof Worker==='undefined')return
  // Search for replies for the following round only.
  let worker
- try{worker=new Worker(new URL('./counter.mjs?live=14',import.meta.url),{type:'module'})}
+ try{worker=new Worker(new URL('./counter.mjs?live=15',import.meta.url),{type:'module'})}
  catch{return} // Keep the trained policy if this browser blocks workers.
  analysisWorker=worker
  worker.onmessage=e=>{if(analysisWorker===worker)replies=e.data}
@@ -626,6 +636,7 @@ function showControls(){
  const locked=placing||playing
  for(const button of all('#matchControls button'))button.disabled=locked
  cpuPanel.hidden=!cpu||playing
+ friend?.sync()
 }
 function setCPU(on){
  if(cpu===on||placing||playing)return
@@ -641,6 +652,7 @@ function setCPU(on){
  showControls();draw=true
 }
 function selectBeys(keys){
+ if(friend?.active)return friend.pick(keys)
  forgetRound()
  usePair(keys)
  reset()
@@ -652,3 +664,32 @@ showControls()
 
 rememberPositions();displayShape();sync()
 $('#loading').remove();launch.disabled=false;requestAnimationFrame(tick)
+friend=initFriend({
+ api:location.hostname.endsWith('.github.io')?'https://spinfield-x-lab-74.prosperouscello32.chatgpt.site':location.origin,
+ getConfig,keys:keysNow,pair:usePair,reset,
+ stadium:()=>$('#stadia').value,
+ busy:()=>placing||playing,
+ enter(stadium,saved){
+  setCPU(false);forgetRound();reset()
+  if($('#stadia').value!==stadium){$('#stadia').value=stadium;changeStadium()}
+  // A tab reload can rejoin an already locked launch. Restore only our own controls.
+  if(saved){
+   const {rpm,tilt,build,...location}=saved,i=friend.seat
+   Object.assign(pos[i],location)
+   const slider=panes[i].querySelectorAll('.setup input[type=range]')[1]
+   panes[i].setRPM(rpm);slider.value=tilt;slider.oninput()
+   rememberPositions();sync()
+  }
+ },
+ start(config,seed){
+  reset()
+  usePair(config.map(c=>c.build))
+  beginBattle(config,seed)
+ },
+ exit(){
+  playing=false
+  if(placing)edit()
+  if(hypot(pos[0].x-pos[1].x,pos[0].z-pos[1].z)<58){restorePoints();rememberPositions();sync()}
+  reset()
+ }
+})
