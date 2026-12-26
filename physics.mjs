@@ -149,15 +149,31 @@ function make(i,config,rand){
  // Keep a stable object layout across builds and contacts during large batches.
  const model=config.build?resolve(config.build):specs[i]
  return {I:model.I,bit:model.bit,blade:model.blade,bladeI:model.bladeI,drag:model.drag,gear:model.gear,mass:model.mass,mu:model.mu,offset:model.offset,r:model.r,relI:model.relI,resistance:model.resistance,ring:model.ring,ringI:model.ringI,tip:model.tip,vertices:model.vertices,
- cause:null,chain:null,dash:undefined,dashWall:null,flight:null,lastMesh:undefined,lastWall:undefined,lineExit:null,passage:null,streak:0,wall:null,firstContact:null,i,x,z,vx,vz,
+ touched:(config.height??14)<=0,separation:null,cause:null,chain:null,dash:undefined,dashWall:null,flight:null,lastMesh:undefined,lastWall:undefined,lineExit:null,passage:null,streak:0,wall:null,firstContact:null,i,x,z,vx,vz,
  y:(config.height??14)/1000,vy:-(config.down??.25),w:rpm*TAU/60,p:a,ux,uz,q:0,dq:0,peak:0,cool:0,out:'',onRail:false,travel:0,ride:false};
 }
 
 // Positive q means that the clockwise blade has advanced relative to its ring.
 // w is spin averaged by inertia. q and dq are the internal relative coordinate and rate.
 // The joint's effective release travel, spring torque, friction and damping are estimates.
-export const joint={travel:25*PI/180,preload:.135,spring:.14,friction:.021,damping:.00016}
+export const joint={travel:25*PI/180,preload:.135,spring:.14,friction:.021,damping:.00016,
+ // Estimated axial clearance and share of elastic work released along the axle.
+ clearance:.001,axialFraction:.04}
 export function stepLock(s,t,events){
+ if(s.out)return
+ if(s.separation){
+  // Unlocking and clearing the joint are distinct events. The blade and
+  // lower assembly keep their relative spin while the gap opens.
+  const split=s.separation
+  split.gap+=dt*split.speed
+  split.turn+=dt*s.dq
+  s.p+=dt*s.dq*s.ringI/s.I
+  if(split.gap>=joint.clearance){
+   s.out='Burst'
+   events.push([t,'Burst',s.i,s.x,s.z,s.cause,{...split,dq:s.dq}])
+  }
+  return
+ }
  if(s.q===0&&s.dq===0)return
  let q0=s.q
  let restoring=(joint.preload+joint.spring*s.q)*fit.lock*(s.resistance??1)
@@ -166,8 +182,12 @@ export function stepLock(s,t,events){
  s.q+=s.dq*dt
  if(s.q<=0){s.q=0;s.dq=0}
  if(s.q>=joint.travel){
-  s.q=joint.travel;s.out='Burst'
-  events.push([t,'Burst',s.i,s.x,s.z,s.cause])
+  s.q=joint.travel
+  const bladeMass=s.blade.g/1000,lowerMass=s.mass-bladeMass
+  const reducedMass=bladeMass*lowerMass/s.mass
+  const work=(joint.preload+.5*joint.spring*s.q)*s.q*fit.lock*(s.resistance??1)
+  const speed=sqrt(2*joint.axialFraction*work/reducedMass)
+  s.separation={unlocked:t,gap:0,turn:0,speed}
  }
  s.peak=max(s.peak,s.q)
  // Adjust blade phase without changing total angular momentum.
@@ -175,7 +195,7 @@ export function stepLock(s,t,events){
  events.push([t,'Lock',s.i,s.q,s.dq])
 }
 function shape(s,ring){
- let part=ring?s.ring:s.vertices,angle=s.p-(ring?s.q:0)
+ let part=ring?s.ring:s.vertices,angle=s.p-(ring?s.q+(s.separation?.turn??0):0)
  return {part,x:cos(angle),z:sin(angle),I:ring?s.ringI:s.bladeI,
   w:s.w+(ring?-s.bladeI:s.ringI)*s.dq/s.I,ring}
 }
@@ -192,7 +212,7 @@ export function applyImpulse(s,ring,L,t){
  let delta=ring?-L/s.ringI:L/s.bladeI
  s.dq+=delta
  if(s.q===0&&s.dq<0)s.dq=0
- if(delta>0)s.cause={part:ring?'Ratchet':'Blade',L,t}
+ if(delta>0&&!s.separation)s.cause={part:ring?'Ratchet':'Blade',L,t}
 }
 // Passive telemetry. A pass needs two independent releases from opposite
 // Infinity arcs and a real, head-on contact. It never changes either velocity.
@@ -415,6 +435,7 @@ function boundary(s,t,events){
   const radius=nose?hypot(path.half,path.lip):arc?hypot(X+nx*norm*u,Z+nz*norm*A*u):rail
   if(admit(s,inf?end:1,v,t,events,radius)&&passage(s,t,events))return
  }
+ if(penetration>0&&s.y<=.010)s.touched=true
  if(penetration>0){s.x-=nx*penetration;s.z-=nz*penetration}
  const rack=racks[arena.grip]
  // Count individual approaches, not every solver step during a ride.
@@ -473,6 +494,7 @@ function move(s,t,events){
  s.vy-=9.81*dt;s.y+=s.vy*dt;
  if(air)s.y+=D*floor(r/S)+cut-ground(s.x+s.vx*dt,s.z+s.vz*dt)
  if(s.y<=0){
+  s.touched=true
   let g=9.81/(1+gx*gx+gz*gz);
   let impact=s.vy-gx*s.vx-gz*s.vz
   if(air&&impact<0){
@@ -515,7 +537,7 @@ function move(s,t,events){
  else if(s.flight&&flightWall(s,t,events)){}
  else if((inf?-abs(s.z)/A:s.z)<-(inf?.095:.096)*S||r>.174*S)boundary(s,t,events);
  else {s.onRail=false;s.ride=false}
- if(s.w<=0||u>.84){s.w=0;s.out='Spin'}
+ if(!s.out&&(s.w<=0||u>.84)){s.w=0;s.out='Spin'}
 }
 // Stabilize extended Infinity rallies across JS engines whose trigonometric
 // functions differ in their last bits. Snap every 1/240 s at nanometre scale.
@@ -526,25 +548,69 @@ function stabilize(s){
  s.ux=q(s.ux);s.uz=q(s.uz);s.w=q(s.w);s.p=q(s.p)
  s.q=q(s.q);s.dq=q(s.dq)
 }
-export function simulate(config,seed=1){
- let rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
- let a=make(0,config[0],rand),b=make(1,config[1],rand),events=[],frames=[],t=0;
+// Both the live arena and the offline tools use the same fixed-step solver.
+// A round only acquires a result once it reaches a finish or the time limit.
+function createRound(config,seed,playerRules){
+ const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+ const a=make(0,config[0],rand),b=make(1,config[1],rand),events=[],frames=[]
+ const limit=4800*150
+ let k=0
  function record(){
-  for(let s of [a,b])frames.push(s.x,s.z,s.y,s.p,s.w,s.ux,s.uz,s.vx,s.vz,s.vy)
+  for(const s of [a,b])frames.push(s.x,s.z,s.y,s.p,s.w,s.ux,s.uz,s.vx,s.vz,s.vy)
  }
- record();
- for(let k=1;k<=4800*150;k++){
-  t=k*dt;move(a,t,events);move(b,t,events);
-  if(!a.out&&!b.out)collide(a,b,t,events);
-  if(!a.out)stepLock(a,t,events);if(!b.out)stepLock(b,t,events)
-  if(arena.infinity&&k%step===0&&!a.out&&!b.out){stabilize(a);stabilize(b)}
-  if(!config.quick&&(k%step===0||a.out||b.out))record();
-  if(a.out||b.out)break
+ record()
+ const round={frames,events,t:Infinity,advanceTo}
+ function advanceTo(seconds){
+  if(Number.isFinite(round.t))return
+  const target=Math.min(limit,Math.floor(seconds*4800))
+  while(k<target){
+   const t=++k*dt
+   move(a,t,events);move(b,t,events)
+   if(!a.out&&!b.out)collide(a,b,t,events)
+   // A contact before both releases touch the stadium voids a Player round.
+   const restart=playerRules&&(!a.touched||!b.touched)&&(a.firstContact!==null||!!a.out||!!b.out)
+   if(!restart){
+    if(!a.out&&a.w<=0){a.w=0;a.out='Spin'}
+    if(!b.out&&b.w<=0){b.w=0;b.out='Spin'}
+    stepLock(a,t,events);stepLock(b,t,events)
+   }
+   if(arena.infinity&&k%step===0&&!a.out&&!b.out){stabilize(a);stabilize(b)}
+   if(!config.quick&&(k%step===0||a.out||b.out||restart))record()
+   if(a.out||b.out||restart||k===limit){
+    Object.assign(round,adjudicate(a.out,b.out,restart),{firstContact:a.firstContact??null,peaks:[a.peak,b.peak],t})
+    round.selfExit=(round.finish==='Over'||round.finish==='Xtreme')&&round.firstContact===null
+    return
+   }
+  }
  }
- let winner=!!a.out===!!b.out?-1:a.out?1:0,finish=winner<0?'Draw':a.out||b.out;
- const firstContact=a.firstContact??null
- const selfExit=(finish==='Over'||finish==='Xtreme')&&firstContact===null
- return {firstContact,selfExit,peaks:[a.peak,b.peak],frames:new Float64Array(frames),events,t,winner,finish,points:({Spin:1,Burst:2,Over:2,Xtreme:3,Draw:0})[finish]}
+ return round
+}
+
+// The first terminal solver tick decides the round. If both Beys finish
+// within the same 1/4800 s interval, neither receives points.
+export function adjudicate(left,right,restart=false){
+ const finishes=restart?['','']:[left,right]
+ const winner=!!finishes[0]===!!finishes[1]?-1:finishes[0]?1:0
+ const finish=restart?'Restart':winner<0?'Draw':left||right
+ return {finishes,winner,finish,points:({Spin:1,Burst:2,Over:2,Xtreme:3,Draw:0,Restart:0})[finish]}
+}
+
+export const playerMaxRPM=8500,playerMaxHeight=914.4 // 3 ft in millimetres
+export function startBattle(config,seed=1){
+ const releases=config.map(c=>{
+  if(!Number.isSafeInteger(c.rpm)||c.rpm<1)throw RangeError('Invalid launch RPM')
+  const height=c.height??14
+  if(!Number.isFinite(height))throw RangeError('Invalid release height')
+  return {...c,rpm:Math.min(c.rpm,playerMaxRPM),height:Math.max(0,Math.min(height,playerMaxHeight))}
+ })
+ return createRound(releases,seed,true)
+}
+
+export function simulate(config,seed=1,playerRules=false){
+ const battle=createRound(config,seed,playerRules)
+ battle.advanceTo(150)
+ const {advanceTo,frames,...result}=battle
+ return {...result,frames:new Float64Array(frames)}
 }
 
 export function score(result,ownRule=false){

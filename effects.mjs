@@ -41,7 +41,7 @@ const names=[...textures,...variants.flatMap(key=>[0,1,2].map(n=>key+n)),'rev','
 const clamp=x=>Math.max(0,Math.min(1,x))
 // A read-only cue sheet. Group chatter from adjacent solver steps into one
 // audible contact. Never change the action log, physics or release seed.
-function cueSheet(b){
+function cueSheet(b,from=0){
  const cues=[{t:0,name:'pull',gain:.43}],f=b.frames
  const frame=(t,i)=>Math.min(f.length-20,Math.round(t*fps)*20)+i*10
  // Rail[3] is the first positive gear impulse. A wall bounce leaves it null.
@@ -102,7 +102,7 @@ function cueSheet(b){
  // trajectory, including when the actual contact is between display frames.
  for(const i of [0,10]){
   let previous=-1
-  for(let k=i+20;k<f.length;k+=20){
+  for(let k=i+20*Math.max(1,Math.floor(from*fps));k<f.length;k+=20){
    const t=Math.floor(k/20)/fps
    if(t-previous<.12||f[k-11]>-.48||f[k+9]<0||f[k+2]>.016)continue
    previous=t
@@ -230,7 +230,7 @@ export function createEffects({area,cam}){
  canvas.setAttribute('aria-hidden','true');area.append(canvas)
  const ctx=canvas.getContext('2d'),bank=soundBank(),v=new Vector3()
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
- let round,cues=[],time=-1,dirty=false
+ let round,cues=[],time=-1,dirty=false,eventCursor=0,recent=[]
  function clear(){
   if(dirty)ctx.clearRect(0,0,canvas.width,canvas.height)
   dirty=false
@@ -276,7 +276,19 @@ export function createEffects({area,cam}){
   clear()
   if(!bout||placing){if(round)reset();return}
   if(bout!==round){
-   reset();round=bout;cues=cueSheet(bout)
+   reset();round=bout;eventCursor=0;recent=[]
+   if(!bout.advanceTo)cues=cueSheet(bout)
+  }
+  if(bout.advanceTo){
+   // Live rounds have no future samples. Keep only the recent contacts
+   // and landings needed to group sounds and draw the active sparks.
+   const from=Math.max(0,Math.min(now,time)-.4)
+   while(eventCursor<bout.events.length){
+    const e=bout.events[eventCursor++]
+    if(e[1]!=='Lock')recent.push(e)
+   }
+   recent=recent.filter(e=>e[0]>=from||(e[1]==='Rail'&&e[3]>=from))
+   cues=cueSheet({frames:bout.frames,events:recent},from)
   }
   if(now<time){bank.stop();time=now===0?-1:now}
   const audible=playing&&(time<0?now<=.21:now-time<=.105*rate+.01)
