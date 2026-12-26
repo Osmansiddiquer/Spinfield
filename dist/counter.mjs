@@ -1,6 +1,6 @@
 // Evaluate the previous opening in a separate simulation. The real round seed
 // and the player's next controls never enter this worker.
-import {configure,simulate} from './physics.mjs'
+import {configure,simulate} from './physics.mjs?live=1'
 import {candidatesFor} from './opponent.mjs'
 
 export function studyReply({keys,infinity,previous,left},onProgress=()=>{}){
@@ -13,7 +13,7 @@ export function studyReply({keys,infinity,previous,left},onProgress=()=>{}){
   for(const item of pool){
    const cfg=[left,item.plan.launch]
    cfg.quick=true
-   const r=simulate(cfg,seed)
+   const r=simulate(cfg,seed,true)
    item.points+=(r.winner===1?1:r.winner===0?-1:0)*(3+r.points)
   }
   const merit=item=>item.plan.value+item.points/(round+2)

@@ -7,7 +7,7 @@ import {catchPose} from './finish.mjs'
 import {setupBatch} from './batch.mjs'
 import {releaseFor,hardHit} from './trials.mjs'
 import * as T from './three.module.min.js'
-import {patterns,groove,grooveDepth,simulate,lean,fps,TAU,floor,stockFloor,stockCenter,transition,stride,configure,arena,ground,joint,racks,dashPreset,rail,slope,score} from './physics.mjs'
+import {patterns,groove,grooveDepth,simulate,startBattle,playerMaxRPM,playerMaxHeight,lean,fps,TAU,floor,stockFloor,stockCenter,transition,stride,configure,arena,ground,joint,racks,dashPreset,rail,slope,score} from './physics.mjs'
 import {stadium,top,shadow,spinning,reshape,releaseModel} from './geometry.mjs'
 const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s))
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(30,1,2,60000), area=$('#viewport'), launch=$('#launch'), scrub=$('#position'),dialog=$('dialog'),viewer=$('#viewer'),msg=$('#feedback')
@@ -28,8 +28,8 @@ function savedOrDemo(){return ['#lab','#guide','#sweep','#narrow','#editor','#dr
 const pos=defaults.map(c=>({...c,autoHeight:true}))
 const heightLabel=h=>h<305?h+' mm':(h/304.8).toFixed(2)+' ft'
 
-const axes=[['x','X position',-151,151,1,' mm'],['z','Z position',-151,151,1,' mm'],['bearing','Launch direction',0,359,1,'°'],['tiltDir','Tilt direction',0,359,1,'°'],['speed','Horizontal speed',0,3,.01,' m/s'],['height','Release height',0,1830,1,' mm'],['down','Downward speed',0,2,.05,' m/s']]
-const maxLaunchRPM=16000 // slider range only
+const axes=[['x','X position',-151,151,1,' mm'],['z','Z position',-151,151,1,' mm'],['bearing','Launch direction',0,359,1,'°'],['tiltDir','Tilt direction',0,359,1,'°'],['speed','Horizontal speed',0,3,.01,' m/s'],['height','Release height',0,playerMaxHeight,.2,' mm'],['down','Downward speed',0,2,.05,' m/s']]
+let maxLaunchRPM=simple?playerMaxRPM:16000
 const panes=all('aside')
 panes.forEach((p,i)=>{
  p.innerHTML=`<div class="idline"><strong>P${i+1}</strong><span>${specs[i].bit.type}</span><button class="editBuild" aria-label="Edit P${i+1} Bey">Edit Bey</button></div>
@@ -37,7 +37,7 @@ panes.forEach((p,i)=>{
  <h1>${specs[i].name}</h1>
  <div class="spec"><b>${specs[i].code}</b><span></span><span class="mass">${(specs[i].mass*1000).toFixed(2)} g</span></div>
  <div class="settings setup">
- <div class="rpmField"><div><label for="rpm${i}">Launch RPM</label><input id="rpm${i}" class="typed" aria-label="P${i+1} exact launch RPM" inputmode="numeric" autocomplete="off" title="Type a positive RPM, including values beyond the slider. Press Enter to set it."></div><input aria-label="${specs[i].name} launch RPM" type="range" min="3000" max="${maxLaunchRPM}" value="${i?8000:8500}" step="100"></div>
+ <div class="rpmField"><div><label for="rpm${i}">Launch RPM</label><input id="rpm${i}" class="typed" aria-label="P${i+1} exact launch RPM" inputmode="numeric" autocomplete="off" title="Launch speed up to 8,500 RPM"></div><input aria-label="${specs[i].name} launch RPM" type="range" min="3000" max="${maxLaunchRPM}" value="${i?8000:8500}" step="100"></div>
  <label><div>Launch tilt <output></output></div><input aria-label="${specs[i].name} launch tilt" type="range" min="0" max="30" value="${i?6:10}"></label>
  <label class="leanControl" title="Where the blade leans. 0° is the far side, 90° right, 180° near, 270° left."><div>Tilt direction <output></output></div><input aria-label="${specs[i].name} tilt direction" type="range" min="0" max="359" value="${pos[i].tiltDir}" step="1"></label>
  <label><div>Release speed <output></output></div><input aria-label="${specs[i].name} horizontal speed" type="range" min="0" max="3" step=".01" value="${pos[i].speed}"></label>
@@ -47,6 +47,7 @@ panes.forEach((p,i)=>{
  const read=()=>Number(entry.value.replace(/[, ]/g,''))
  const valid=()=>Number.isSafeInteger(read())&&read()>0
  const showRPM=(value)=>{
+  if(simple)value=min(value,playerMaxRPM)
   entry.dataset.rpm=value;entry.value=nums(value)
   entry.classList.toggle('beyond',value<3000||value>maxLaunchRPM)
   entry.setAttribute('aria-invalid','false')
@@ -55,6 +56,7 @@ panes.forEach((p,i)=>{
  p.setRPM=showRPM
  entry.onfocus=()=>{entry.value=entry.dataset.rpm;entry.select()}
  entry.oninput=()=>{
+  if(simple&&valid()&&read()>playerMaxRPM)entry.value=String(playerMaxRPM)
   entry.setAttribute('aria-invalid',String(!valid()))
   if(valid()){rpmBar.value=read();slider(rpmBar)}
  }
@@ -131,7 +133,7 @@ function rememberPositions(){
 function resizedPositions(){
  const {size:S,aspect:A}=arena
  let target=anchors.map(([x,z])=>[Math.round(x*S),Math.round(z*S*A)])
- if(hypot(target[0][0]-target[1][0],target[0][1]-target[1][1])<58){
+ if(!cpu&&hypot(target[0][0]-target[1][0],target[0][1]-target[1][1])<58){
   // Give the top nearer the center room by shifting it toward the center
   // or continuing past it. Keep both launches within the bowl.
   let i=hypot(...target[0])>=hypot(...target[1])?0:1
@@ -193,7 +195,7 @@ function changeStadium(){
  configure(inf,+scale.value,arena.grip,+grade.value,+center.value,+bounce.value,+friction.value,pattern,depthPct,lining,insertWidth)
  resizedPositions()
  pos.forEach((p,i)=>place(i,p.x,p.z))
- rememberPositions();sync();zoom=1;displayShape();forgetRound();choosePlan()
+ rememberPositions();sync();zoom=1;displayShape();forgetRound()
 }
 function shapeInput(){
  endRound=null
@@ -332,7 +334,60 @@ const marks=colors.map(c=>{
 })
 const pulse=new T.Mesh(new T.RingGeometry(.95,1,80),new T.MeshBasicMaterial({color:0xfff3a3,side:T.DoubleSide,transparent:true,depthWrite:false}))
 pulse.rotation.x=-PI/2;scene.add(pulse)
+const launchIcon=launch.querySelector('svg').innerHTML
+function playerField(){
+ $('#scrub').hidden=true;$('#dropLabel').hidden=true
+ launch.disabled=playing
+ launch.querySelector('span').textContent=playing?'Battling':bout?.finish==='Restart'?'Retry':bout?'Next round':'Launch'
+ launch.querySelector('svg').innerHTML=playing?'':launchIcon
+ $('#state').textContent=playing?'LIVE':bout?.finish==='Restart'?'RELAUNCH':bout?'FINISH':'READY'
+ for(const el of all('#stadia,#reset,.portrait,.editBuild,#playMode button'))el.disabled=playing
+ showControls()
+ $('#caption').hidden=!!bout
+ all('.setup').forEach(e=>e.hidden=!!bout)
+ all('.live').forEach(e=>e.hidden=!bout)
+ draw=true
+}
+function launchRound(){
+ if(playing)return
+ if(placing){edit();return}
+ if(bout){reset();return}
+ if(navigator.userActivation?.isActive)audio.unlock()
+ const config=getConfig()
+ if(cpu){
+  // Only check the current slot for overlap. Never copy the CPU plan into P2 controls.
+  const {x,z}=config[0]
+  config[1]=planLaunch({keys:keysNow(),infinity:arena.infinity,previous:lastRead,
+   level:$('#difficulty').selectedIndex,left:{x,z},replies}).launch
+ }
+ bout=startBattle(config,crypto.getRandomValues(new Uint32Array(1))[0])
+ if(cpu)recordOpening(config[0])
+ bout.bits=specs.map(s=>s.bit.id)
+ bout.rpmScale=playerMaxRPM
+ indexLocks()
+ now=0;playing=true;last=performance.now()
+ field()
+}
+function stepBattle(ms){
+ const first=bout.events.length,frame=bout.frames.length
+ now+=max(0,(ms-last)/1000)
+ bout.advanceTo(now)
+ for(let j=first;j<bout.events.length;j++){
+  const e=bout.events[j]
+  if(e[1]==='Lock')bout.traces[e[2]].push({t:e[0],q:e[3]})
+  if(e[1]==='Hit'&&e[8])bout.clashes.push(e)
+ }
+ for(let k=frame+7;k<bout.frames.length;k+=10){
+  if(hypot(bout.frames[k],bout.frames[k+1])>bout.speedScale){setSpeedScale();break}
+ }
+ draw=true
+ if(now>=duration()){
+  if(cpu&&bout.finish==='Restart')forgetRound()
+  now=duration();playing=false;field()
+ }
+}
 const field=()=>{
+ if(simple)return playerField()
  if(endRound&&bout&&now>=bout.t&&!playing){
   const report=endRound;endRound=null
   const r=bout
@@ -345,14 +400,18 @@ const field=()=>{
  $('#dropLabel').hidden=!!bout;$('#caption').hidden=!!bout;$('#scrub').hidden=!bout
  all('.setup').forEach(e=>e.hidden=!!bout);all('.live').forEach(e=>e.hidden=!bout);draw=true
 }
-function duration(){return bout?bout.t+(bout.finish==='Burst'?.64:.33):Infinity}
-function reset(){endRound=null;preview=null;if(placing){restorePoints();rememberPositions();sync();choosePlan();return}demo=false;looping=false;now=0;bout=null;playing=false;msg.textContent='';choosePlan();field()}
+function duration(){return bout?bout.t+(bout.finishes?.includes('Burst')?.64:.33):Infinity}
+function reset(){
+ if(playing&&bout?.advanceTo)return
+ endRound=null;preview=null;if(placing){restorePoints();rememberPositions();sync();return}demo=false;looping=false;now=0;bout=null;playing=false;msg.textContent='';field()
+}
 function toggle(exampleSeed){
+ if(simple)return launchRound()
  if(placing){edit();return}
  if(!playing&&navigator.userActivation?.isActive)audio.unlock()
  if(!bout){
   let launchSeed=typeof exampleSeed==="number"?exampleSeed:crypto.getRandomValues(new Uint32Array(1))[0]
-  const config=getConfig();bout=simulate(config,launchSeed);if(cpu)recordOpening(config[0]);bout.bits=specs.map(s=>s.bit.id);bout.rpmScale=max(maxLaunchRPM,...config.map(p=>p.rpm));bout.seed=launchSeed;indexLocks()
+  const config=getConfig();bout=simulate(config,launchSeed);bout.bits=specs.map(s=>s.bit.id);bout.rpmScale=max(maxLaunchRPM,...config.map(p=>p.rpm));bout.seed=launchSeed;indexLocks()
  }
  if(now>=playLength())now=0
  playing=!playing;last=performance.now();field()
@@ -372,7 +431,7 @@ window.addEventListener('keydown',e=>{
  if(e.code==='KeyR')reset()
 })
 function quietPage(){
- if(playing)toggle()
+ if(playing&&!simple)toggle()
  audio.update({bout,now,playing:false,rate,placing})
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)quietPage()})
@@ -448,7 +507,7 @@ function open(i=-1){
    const [t,name,id]=e,time=t.toFixed(5)+' s   '
    if(hardHit(e)&&!e[8])report.push(time+'Hard impact · '+id.toFixed(3)+' N·s')
    if(name==='Hit'&&e[8])report.push(time+'Infinite Dash · '+e[8].speed.toFixed(2)+' m/s relative · '+id.toFixed(3)+' N·s')
-   if(name==='Burst')report.push(time+'P'+(id+1)+' released at 25° after a '+e[5].part.toLowerCase()+' contact at '+e[5].t.toFixed(5)+' s.')
+   if(name==='Burst')report.push(time+'P'+(id+1)+' separated after a '+e[5].part.toLowerCase()+' contact at '+e[5].t.toFixed(5)+' s. The lock opened at '+e[6].unlocked.toFixed(5)+' s.')
    if(name==='Dragonic Break')report.push(time+'Dragonic Break · '+e[5].toFixed(2)+' m on the second pass · '+e[6].toFixed(2)+' m/s')
    if(name==='Hop'||name==='Recatch')report.push(time+'P'+(id+1)+(name==='Hop'?' rail hop · '+e[5].toFixed(1)+' N':' rail catch · '+e[5].toFixed(2)+' m/s'))
    if(name==='Hit'&&e[5]>=0)report.push(time+'P'+(e[5]+1)+' ratchet · '+(1e3*e[6+e[5]]).toFixed(3)+' mN·m·s')
@@ -465,14 +524,25 @@ dialog.onclick=e=>{if(e.target===dialog){let r=dialog.getBoundingClientRect();if
 dialog.onclose=()=>{++trialVersion;inspecting=-1;area.append(renderer.domElement);draw=true}
 function sample(i,t){
  if(!bout){let c=getConfig()[i];return [c.x/1000,c.z/1000,placing?0:c.height/1000,i?.23:-.5,c.rpm*TAU/60,...lean(i,c),0,0,0]}
+ // At the live edge the next sample does not exist yet.
+ if(bout.advanceTo&&t*fps>=bout.frames.length/20-1){
+  const start=bout.frames.length-20+i*stride
+  return bout.frames.slice(start,start+stride)
+ }
  let f=bout.frames,len=f.length/20-1,k=min(len-1,Math.floor(t*fps)),q=k===len-1?clamp((t-k/fps)/max(1e-8,bout.t-k/fps)):t*fps-k,j=k*20+i*10
  return Array.from({length:stride},(_,n)=>mix(f[j+n],f[j+n+20],q))
 }
 const up=new T.Vector3(0,1,0)
 function update(i){
+ const conceal=cpu&&i===1&&!bout
+ shadows[i].visible=!conceal
+ if(conceal){
+  tops[i].visible=spins[i].visible=marks[i].visible=halos[i].visible=false
+  return
+ }
  let [x,z,h,p,w,u,v,vx,vz]=sample(i,now),g=tops[i],sh=shadows[i],{blade,ratchet,bit}=g.userData
  let deck=null
- let end=bout?max(0,now-bout.t):0,fall=end&&bout.winner!==i,fin=bout?.finish
+ let end=bout?max(0,now-bout.t):0,fin=bout?.finishes?.[i],fall=end&&!!fin
  blade.position.setScalar(0);ratchet.position.setScalar(0);bit.position.setScalar(0);blade.rotation.set(0,0,0);ratchet.rotation.set(0,0,0);bit.rotation.set(0,0,0)
  const lock=bout?lockAt(i,now):null
  if(lock)ratchet.rotation.y=bit.rotation.y=lock.q
@@ -480,20 +550,29 @@ function update(i){
  if(fall){
   let f=clamp(end/.22),side=i?1:-1
   if(fin==='Burst'){
-   // Separate in a common world frame. Values after the event are illustrative.
-   const phase=p-w*end; p=0;u=0;v=0
-   let pieces=[blade,ratchet,bit],start=ground(x,z)+h
-   pieces.forEach((part,k)=>{
-    let spread=1-Math.exp(-end*7)
-    let dx=side*[-.072,.024,.085][k]*spread,dz=[.063,-.024,.04][k]*spread
-    let X=x+dx,Z=z+dz,R=hypot(X,Z/arena.aspect)
-    if(R>.166*arena.size){let factor=.166*arena.size/R;X*=factor;Z*=factor}
-    let rest=ground(X,Z)-[.017,.011,0][k]
-    let flight=start+[.95,1.25,1.58][k]*end-4.905*end*end
-    let alt=max(rest,flight)
-    part.position.set(1000*(X-x),1000*(alt-start),1000*(Z-z))
-    part.rotation.set([.18,-.35,1.43][k]*spread,-phase+(k?lock.q:0)-w*[.025,.013,.006][k]*spread,0)
-   })
+   // A released ratchet carries the bit with it. Continue from the
+   // terminal velocity and split the axial impulse by mass.
+   const split=bout.events.find(e=>e[1]==='Burst'&&e[2]===i)[6]
+   const spec=specs[i],fraction=spec.blade.g/(1000*spec.mass)
+   const phase=p-w*end,start=ground(x,z)+h,vy=sample(i,bout.t)[9]
+   const spread=1-Math.exp(-end*9),drift=.035*(1-Math.exp(-end/.035))
+   const axis=hypot(u,v),leanScale=sin(axis)/(axis||1)
+   p=0
+   for(const part of [blade,ratchet,bit]){
+    const lower=part!==blade,share=lower?-fraction:1-fraction
+    const lift=split.speed*share
+    // Approximate sliding after separation. Keep the two lower parts aligned.
+    let X=x+vx*drift+share*spread*(u*leanScale*.1+.061*cos(phase))
+    let Z=z+vz*drift+share*spread*(v*leanScale*.1+.061*sin(phase))
+    const R=hypot(X,Z/arena.aspect)
+    if(R>.166*arena.size){const factor=.166*arena.size/R;X*=factor;Z*=factor}
+    const rest=ground(X,Z)-(lower?0:.017+spec.offset)
+    const flight=start+split.gap*share+(vy+lift*cos(axis))*end-4.905*end*end
+    part.position.set(1000*(X-x),1000*(max(rest,flight)-start),1000*(Z-z))
+    const spin=w+(lower?-spec.bladeI:spec.ringI)*split.dq/spec.I
+    part.rotation.set((lower?.89:.13)*spread,-phase+(lower?lock.q+split.turn:0)-spin*drift,0)
+   }
+   u*=1-spread;v*=1-spread
   }else if(fin==='Over'||fin==='Xtreme'){
    const pose=catchPose(i,fin,x,z,vx,specs[i].r),a=1-(1-f)**3
    const start=arena.depth*floor(min(.182,hypot(x,z/arena.aspect)/arena.size))
@@ -565,7 +644,7 @@ function render(){
  const target=new T.Vector3(0,29+17*(arena.depth-1),(arena.infinity?6:20)*arena.size)
  let d=max(535*H/W,arena.infinity?(mode===1?683:604):(mode===1?513:464))*1.867*arena.size
  // Widen and raise the frame for the drop, then ease back to the bowl.
- const release=Math.max(...pos.map(c=>c.height))
+ const release=cpu?pos[0].height:Math.max(...pos.map(c=>c.height))
  if(!placing&&mode!==2&&release>100){
   const time=Math.sqrt(2*release/9810)
   const x=clamp((now-time+.1)/.52),blend=1-x*x*(3-2*x)
@@ -573,7 +652,7 @@ function render(){
   target.y+=lift*.46
   d+=lift*(.93+Math.cos(pitch)*.65)
  }
- if(mode===2){
+ if(mode===2&&(bout||!cpu)){
   const a=tops[0].position,b=tops[1].position
   target.lerpVectors(a,b,.5);target.y+=13;d=max(300,(a.distanceTo(b)+121)*2.15*max(1,H/W))
  }
@@ -596,7 +675,7 @@ function render(){
  let t=min(now,bout?.t??0),digits=n=>String(Math.floor(n)).padStart(2,'0')
  $('time').textContent=digits(t/60)+':'+digits(t%60)+'.'+digits(t*100%100)
  if(!bout)return
- scrub.value=now*1000/playLength();slider(scrub)
+ if(!simple){scrub.value=now*1000/playLength();slider(scrub)}
  if(simple){
   // Keep diagnostic overlays and the experimental scoring rule in Lab.
   const i=bout.winner
@@ -605,7 +684,7 @@ function render(){
    const rule=score(bout)
    const who=j=>cpu&&j===1?'CPU':'P'+(j+1)
    const how=bout.selfExit?who(1-i)+' self-exit ('+rule.finish+')':rule.finish+' finish'
-   result=i<0?'Draw':who(i)+' wins · '+how+'  +'+rule.points
+   result=bout.finish==='Restart'?'Early contact · No points':i<0?'Draw':who(i)+' wins · '+how+'  +'+rule.points
   }
   msg.classList.remove('dual')
   if(msg.textContent!==result){msg.textContent=result;msg.style.setProperty('--tone',colors[i]||'var(--lime)')}
@@ -650,7 +729,8 @@ $('#data').onclick=()=>{
  let url=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'})),link=document.createElement('a');link.href=url;link.download='spinfield-'+racks[arena.grip].name+'-size'+arena.size+'-slope'+arena.grade+'-'+bout.seed+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1500)
 }
 function tick(ms){
- if(playing){now=min(duration(),now+max(0,min(.1,(ms-last)/1000))*rate);draw=true;if(now>=playLength()){if(looping)now=0;else{playing=false;field()}}}
+ if(playing&&simple)stepBattle(ms)
+ else if(playing){now=min(duration(),now+max(0,min(.1,(ms-last)/1000))*rate);draw=true;if(now>=playLength()){if(looping)now=0;else{playing=false;field()}}}
  last=ms
  if(draw){render();audio.update({bout,now,playing,rate,placing});draw=false}
  requestAnimationFrame(tick)
@@ -669,13 +749,14 @@ function place(i,x,z){
  z=max(z,-limit);if(inf)z=min(z,limit)
  x*=S;z*=S*A
  let b=pos[1-i];x=Math.round(x);z=Math.round(z)
- if(hypot(x-b.x,z-b.z)>=58){pos[i].x=x;pos[i].z=z}
+ if(cpu||hypot(x-b.x,z-b.z)>=58){pos[i].x=x;pos[i].z=z}
 }
 function showHeight(){
  const heights=pos.map(p=>heightLabel(p.height))
  $('#dropLabel').textContent='Drop · '+(heights[0]===heights[1]?heights[0]:heights.join(' / '))
 }
 function sync(){
+ if(simple)for(const p of pos)p.height=clamp(p.height,0,playerMaxHeight)
  showHeight()
  panes.forEach((p,i)=>{
   p.querySelector('.autoH').setAttribute('aria-pressed',pos[i].autoHeight)
@@ -706,6 +787,7 @@ function guides(){
  const W=area.clientWidth,H=area.clientHeight
  map.width=W*2;map.height=H*2;const c=map.getContext('2d');c.scale(2,2)
  handles=pos.map((p,i)=>{
+  if(cpu&&i===1)return null
   let center=tops[i].localToWorld(new T.Vector3(0,24,0)).project(cam)
   let x=(center.x+1)*W/2,z=(1-center.y)*H/2,r=max(18,H*.059/arena.size),a=p.bearing*PI/180
   let l=r+min(H,W)*(.072+.049*p.speed),ex=x+l*sin(a),ez=z-l*cos(a)
@@ -713,7 +795,6 @@ function guides(){
   function circle(u,v,R,fill){c.beginPath();c.arc(u,v,R,0,TAU);if(fill)c.fill();c.stroke()}
   c.strokeStyle='#0b1424';c.lineWidth=4;circle(x,z,r)
   c.strokeStyle=colors[i];c.lineWidth=2.4;circle(x,z,r)
-  if(cpu&&i===1)return {x,z,r}
   c.beginPath();c.moveTo(x+r*sin(a),z-r*cos(a));c.lineTo(ex,ez)
   c.strokeStyle='#0b1424';c.lineWidth=5;c.stroke();c.strokeStyle=colors[i];c.lineWidth=2.7;c.stroke()
   c.fillStyle=colors[i];c.strokeStyle='#0b1424';c.lineWidth=2;circle(ex,ez,9,true)
@@ -778,6 +859,15 @@ const batchActions={
 // Each mode owns its stadium and release settings for the lifetime of the tab.
 const modeSetups=new Map()
 function modeView(){
+ maxLaunchRPM=simple?playerMaxRPM:16000
+ rate=simple?1:[.1,.25,.5,1,2][all('#speeds button').findIndex(b=>b.classList.contains('chosen'))]
+ for(const pane of panes){
+  pane.querySelector('.rpmField input[type=range]').max=maxLaunchRPM
+  pane.querySelector('.typed').title=simple?'Launch speed up to 8,500 RPM':'Type a positive RPM, including values beyond the slider. Press Enter to set it.'
+  const height=pane.querySelector('[data-k=height]')
+  height.max=simple?playerMaxHeight:1830
+  height.step=simple ? .2 : 1
+ }
  document.body.classList.toggle('player',simple)
  select('#playMode',simple?0:1)
  panes.forEach((pane,i)=>{
@@ -787,7 +877,7 @@ function modeView(){
  })
 }
 function switchMode(next){
- if(next===simple)return
+ if(next===simple||playing&&simple)return
  if(placing)edit()
  if(cpu)setCPU(false)
  modeSetups.set(simple,{...arena,inf:arena.infinity,cfg:getConfig()})
@@ -812,10 +902,9 @@ cpuPanel.id='cpuPanel'
 cpuPanel.className='settings'
 cpuPanel.innerHTML=`<label for="difficulty">CPU level</label>
  <select id="difficulty"><option>Rookie</option><option selected>Skilled</option><option>Expert</option></select>
- <div id="strategy" aria-live="polite"><small></small><strong></strong><p></p></div>
- <div id="cpuValues"></div>`
+ <div class="ready">Ready</div>`
 panes[1].append(cpuPanel)
-let cpu=false,lastRead=null,manual=null
+let cpu=false,lastRead=null
 const keysNow=()=>specs.map(s=>s.key)
 let analysisWorker=null,replies=[]
 function forgetRound(){
@@ -828,9 +917,9 @@ function recordOpening(left){
  forgetRound()
  lastRead=readLaunch(left,arena.infinity)
  if($('#difficulty').selectedIndex!==2||typeof Worker==='undefined')return
- // Do not change an already displayed plan when a worker finishes.
+ // Search for replies for the following round only.
  let worker
- try{worker=new Worker(new URL('./counter.mjs',import.meta.url),{type:'module'})}
+ try{worker=new Worker(new URL('./counter.mjs?live=1',import.meta.url),{type:'module'})}
  catch{return} // Keep the guide policy if this browser blocks workers.
  analysisWorker=worker
  worker.onmessage=e=>{if(analysisWorker===worker)replies=e.data}
@@ -842,41 +931,18 @@ function showControls(){
  for(const button of all('#matchControls button'))button.disabled=locked
  cpuPanel.hidden=!cpu||!!bout
 }
-function applyRelease(c){
- const {rpm,tilt,build,...position}=c
- Object.assign(pos[1],position)
- const tiltInput=panes[1].querySelectorAll('.setup input[type=range]')[1]
- panes[1].setRPM(rpm);tiltInput.value=tilt;tiltInput.oninput()
- rememberPositions();sync()
-}
-function choosePlan(){
- if(!cpu)return
- const level=$('#difficulty').selectedIndex
- const plan=planLaunch({keys:keysNow(),infinity:arena.infinity,previous:lastRead,level,left:pos[0],replies})
- applyRelease(plan.launch)
- $('#strategy small').textContent=plan.read?'Anticipating '+plan.read:'CPU launch plan'
- $('#strategy strong').textContent=plan.name
- $('#strategy p').textContent=plan.hint
- const {rpm,tilt,speed}=plan.launch
- $('#cpuValues').textContent=nums(rpm)+' RPM · '+tilt+'° · '+speed.toFixed(2)+' m/s'
-}
 function setCPU(on){
- if(cpu===on||placing)return
+ if(cpu===on||placing||playing)return
  if(bout)reset()
- if(on)manual={...getConfig()[1],z:pos[1].z/arena.aspect}
  cpu=on;forgetRound()
  document.body.classList.toggle('cpu',cpu)
  select('#opponent',cpu?1:0)
  panes[1].querySelector('.idline strong').textContent=cpu?'CPU':'P2'
- if(cpu)choosePlan()
- else{
-  const restored={...manual,z:Math.round(manual.z*arena.aspect)}
-  if(Math.hypot(restored.x-pos[0].x,restored.z-pos[0].z)<58){
-   restored.x=pos[1].x;restored.z=pos[1].z
-  }
-  applyRelease(restored)
+ if(!cpu&&hypot(pos[0].x-pos[1].x,pos[0].z-pos[1].z)<58){
+  pos[1].x=pos[0].x>0?-96:96;pos[1].z=0
+  rememberPositions();sync()
  }
- showControls()
+ showControls();draw=true
 }
 function selectBeys(keys){
  forgetRound()
@@ -886,7 +952,6 @@ function selectBeys(keys){
 $('#shuffle').onclick=()=>selectBeys(randomPair(keysNow()))
 $('#cpuPlay').onclick=()=>setCPU(true)
 $('#localPlay').onclick=()=>setCPU(false)
-$('#difficulty').onchange=choosePlan
 showControls()
 
 rememberPositions();displayShape();sync()
