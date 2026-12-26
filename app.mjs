@@ -4,7 +4,7 @@ import {editor,savedPair} from './editor.mjs?player=1'
 import {resolve} from './catalog.mjs'
 import {catchPose,settleSpin,burstMotion,piecePose} from './finish.mjs'
 import * as T from './three.module.min.js'
-import {startBattle,flowerLaunch,soloPath,playerMaxRPM,playerMaxHeight,lean,fps,TAU,floor,stride,configure,arena,ground,score} from './physics.mjs'
+import {startBattle,playerMaxRPM,playerMaxHeight,lean,fps,TAU,floor,stride,configure,arena,ground,score} from './physics.mjs'
 import {stadium,top,shadow,spinning,reshape,releaseModel} from './geometry.mjs'
 const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s))
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(30,1,2,60000), area=$('#viewport'), launch=$('#launch'),dialog=$('dialog'),viewer=$('#viewer'),msg=$('#feedback')
@@ -71,20 +71,6 @@ panes.forEach((p,i)=>{
   if(k==="height")pos[i].autoHeight=false
   sync()
  })
- const flower=document.createElement('button')
- flower.className='flower'
- flower.hidden=true
- p.querySelector('.fine').append(flower)
- flower.onclick=()=>{
-  const preset=flowerLaunch(specs[i].key,i)
-  if(!placing||!preset||cpu&&i===1)return
-  const {build,tilt,rpm,...location}=preset
-  Object.assign(pos[i],location)
-  p.setRPM(rpm)
-  const angle=p.querySelectorAll('.setup input[type=range]')[1]
-  angle.value=tilt;angle.oninput()
-  sync()
- }
  p.querySelector('.place').onclick=edit
  p.querySelector('.portrait').onclick=()=>open(i)
 })
@@ -519,20 +505,6 @@ function place(i,x,z){
 function sync(){
  for(const p of pos)p.height=clamp(p.height,0,playerMaxHeight)
  panes.forEach((p,i)=>{
-  const button=p.querySelector('.flower')
-  const preset=placing&&!(cpu&&i===1)&&flowerLaunch(specs[i].key,i)
-  button.hidden=!preset
-  p.solo=null
-  if(preset){
-   const other=pos[1-i],blocked=!cpu&&hypot(preset.x-other.x,preset.z-other.z)<58
-   const current=getConfig()[i]
-   const active=Object.keys(preset).every(k=>k==='autoHeight'||current[k]===preset[k])
-   button.disabled=blocked
-   button.setAttribute('aria-pressed',String(active))
-   button.textContent=blocked?'Move P'+(2-i)+' to free the start':(active?'Solo path':'Flower launch')+' · '+nums(preset.rpm)+' RPM'
-   button.title='Load a low-power launch that loops back through the center. Contact will change its path.'
-   if(active)p.solo=soloPath(current,i)
-  }
   p.querySelector('.autoH').setAttribute('aria-pressed',pos[i].autoHeight)
   p.querySelector('.autoH').textContent='Auto height · '+(pos[i].autoHeight?'On':'Off')
   p.querySelectorAll('.fine input').forEach((el,j)=>{
@@ -560,17 +532,6 @@ function edit(){
 function guides(){
  const W=area.clientWidth,H=area.clientHeight
  map.width=W*2;map.height=H*2;const c=map.getContext('2d');c.scale(2,2)
- for(const [i,pane] of panes.entries()){
-  if(!pane.solo||cpu&&i===1)continue
-  const point=new T.Vector3()
-  c.save();c.beginPath()
-  for(const [x,z] of pane.solo){
-   point.set(x*1000,ground(x,z)*1000+1,z*1000).project(cam)
-   c.lineTo((point.x+1)*W/2,(1-point.y)*H/2)
-  }
-  c.lineJoin='round';c.lineWidth=4;c.strokeStyle='#09111ec9';c.stroke()
-  c.lineWidth=2.3;c.strokeStyle=colors[i];c.stroke();c.restore()
- }
  handles=pos.map((p,i)=>{
   if(cpu&&i===1)return null
   let center=tops[i].localToWorld(new T.Vector3(0,24,0)).project(cam)
@@ -639,7 +600,7 @@ function recordOpening(left){
  if($('#difficulty').selectedIndex!==2||typeof Worker==='undefined')return
  // Search for replies for the following round only.
  let worker
- try{worker=new Worker(new URL('./counter.mjs?live=2',import.meta.url),{type:'module'})}
+ try{worker=new Worker(new URL('./counter.mjs?live=3',import.meta.url),{type:'module'})}
  catch{return} // Keep the guide policy if this browser blocks workers.
  analysisWorker=worker
  worker.onmessage=e=>{if(analysisWorker===worker)replies=e.data}

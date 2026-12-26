@@ -150,7 +150,7 @@ function make(i,config,rand){
  const model=config.build?resolve(config.build):specs[i]
  return {I:model.I,bit:model.bit,blade:model.blade,bladeI:model.bladeI,drag:model.drag,gear:model.gear,mass:model.mass,mu:model.mu,offset:model.offset,r:model.r,relI:model.relI,resistance:model.resistance,ring:model.ring,ringI:model.ringI,tip:model.tip,vertices:model.vertices,
  touched:(config.height??14)<=0,separation:null,cause:null,chain:null,dash:undefined,dashWall:null,flight:null,lastMesh:undefined,lastWall:undefined,lineExit:null,passage:null,streak:0,wall:null,firstContact:null,i,x,z,vx,vz,
- y:(config.height??14)/1000,vy:-(config.down??.25),w:rpm*TAU/60,p:a,ux,uz,q:0,dq:0,peak:0,cool:0,out:'',onRail:false,travel:0,ride:false};
+ y:(config.height??14)/1000,vy:-(config.down??.25),w:rpm*TAU/60,p:a,ux,uz,tiltRateX:0,tiltRateZ:0,q:0,dq:0,peak:0,cool:0,out:'',onRail:false,travel:0,ride:false};
 }
 
 // Positive q means that the clockwise blade has advanced relative to its ring.
@@ -216,7 +216,7 @@ export function applyImpulse(s,ring,L,t){
 }
 // Passive telemetry. A pass needs two independent releases from opposite
 // Infinity arcs and a real, head-on contact. It never changes either velocity.
-export const dashPreset={seed:1646901237,release:[{"tiltDir":270,"x":-143,"z":16,"tilt":2,"rpm":10400,"speed":2.15,"bearing":280,"down":0.2,"height":0},{"tiltDir":90,"x":143,"z":-16,"tilt":2,"rpm":10400,"speed":2.15,"bearing":100,"down":0.2,"height":0}]}
+export const dashPreset={seed:2958530500,release:[{"tiltDir":270,"x":-143,"z":16,"tilt":2,"rpm":10400,"speed":2.15,"bearing":280,"down":0.2,"height":0},{"tiltDir":90,"x":143,"z":-16,"tilt":2,"rpm":10400,"speed":2.15,"bearing":100,"down":0.2,"height":0}]}
 function crossing(a,b,t,j){
  const A=a.lineExit,B=b.lineExit
  a.lineExit=b.lineExit=null
@@ -227,6 +227,19 @@ function crossing(a,b,t,j){
  const av=hypot(a.vx,a.vz),bv=hypot(b.vx,b.vz)
  if(a.vx*b.vx+a.vz*b.vz>-.8*av*bv)return
  return {speed:hypot(a.vx-b.vx,a.vz-b.vz),exits:[A,B]}
+}
+// Reduced gyroscopic response. A hit changes angular velocity, never
+// orientation in the contact step. Integrate a damped tilt rate exactly.
+// The response time and contact heights are estimates.
+const tiltTime=.035,tiltDecay=Math.exp(-dt/tiltTime),tiltStep=tiltTime*(1-tiltDecay)
+function deflect(s,x,y,z,jx,jy,jz){
+ // Clockwise spin points down. Project -(r × J) on the horizontal plane.
+ const dx=z*jy-y*jz,dz=y*jx-x*jy
+ const impulse=hypot(dx,dz)
+ if(!impulse)return
+ const turn=atan2(impulse,max(.0009,s.I*s.w))
+ const scale=turn/(impulse*tiltTime)
+ s.tiltRateX+=dx*scale;s.tiltRateZ+=dz*scale
 }
 function collide(a,b,t,events){
  let dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz)
@@ -275,9 +288,11 @@ function collide(a,b,t,events){
   s.vx+=sign*ix/s.mass;s.vz+=sign*iz/s.mass
   if(bit&&upper===s)s.w+=L/s.I
   else applyImpulse(s,s.i?B.ring:A.ring,L,t)
-  let kick=sign*.0045/max(.0009,s.I*s.w)
-  s.ux+=kick*ix;s.uz+=kick*iz
-  s.vy+=max(0,min(.19,-sign*dh*18+.11))*j/s.mass
+  const lift=max(0,min(.19,-sign*dh*18+.11))*j
+  s.vy+=lift/s.mass
+  // Effective contact height relative to the center of mass.
+  const arm=upper===s&&under?(bit?-.014:-.005):.003
+  deflect(s,-sign*r*nx,arm,-sign*r*nz,sign*ix,lift,sign*iz)
   if(j>.012){s.ride=false;s.cool=.008;cancelRide(s)}
  }
  if(j>.003||A.ring||B.ring){
@@ -510,10 +525,17 @@ function boundary(s,t,events){
 }
 function move(s,t,events){
  let {aspect:A,size:S,depth:D,infinity:inf}=arena
- let r=hypot(s.x,s.z/A),sl=slope(r/S)*D/S,gx=sl*s.x/(r||1),gz=sl*s.z/((r||1)*A*A),u=hypot(s.ux,s.uz);
+ let r=hypot(s.x,s.z/A),sl=slope(r/S)*D/S,gx=sl*s.x/(r||1),gz=sl*s.z/((r||1)*A*A);
  const cut=arena.pattern?groove(s.x,s.z,gradient):0
  const sculpted=arena.pattern&&(cut||gradient.x||gradient.z)
  if(sculpted){gx+=gradient.x;gz+=gradient.z}
+ // The axis moves continuously, including during a hop after contact.
+ if(s.tiltRateX||s.tiltRateZ){
+  s.ux+=s.tiltRateX*tiltStep;s.uz+=s.tiltRateZ*tiltStep
+  s.tiltRateX*=tiltDecay;s.tiltRateZ*=tiltDecay
+  if(abs(s.tiltRateX)+abs(s.tiltRateZ)<1e-8)s.tiltRateX=s.tiltRateZ=0
+ }
+ const u=hypot(s.ux,s.uz)
  s.cool-=dt;
  let air=s.y>0||s.vy>0
  s.vy-=9.81*dt;s.y+=s.vy*dt;
@@ -572,6 +594,7 @@ function stabilize(s){
  s.vx=q(s.vx);s.vy=q(s.vy);s.vz=q(s.vz)
  s.ux=q(s.ux);s.uz=q(s.uz);s.w=q(s.w);s.p=q(s.p)
  s.q=q(s.q);s.dq=q(s.dq)
+ s.tiltRateX=q(s.tiltRateX);s.tiltRateZ=q(s.tiltRateZ)
 }
 // Both the live arena and the offline tools use the same fixed-step solver.
 // A round only acquires a result once it reaches a finish or the time limit.
@@ -647,32 +670,4 @@ export function simulate(config,seed=1,playerRules=false){
 export function score(result,ownRule=false){
  if(result.selfExit&&ownRule)return {finish:'Own',points:1}
  return {finish:result.finish,points:result.points}
-}
-
-// Stock attack builds. Each row contains the BX-10 and BX-46 releases
-// [x in mm, tilt, tilt bearing, travel bearing, speed in m/s, RPM].
-const flowers={
- 'DS/3-60/F': [[-79,27,250,65,.39,1600],[-66,10,269,87,.65,1800]],
- 'SE/3-60/LF':[[-75,13,274,83,.47,1600],[-77,7,152,4,.32,1600]],
- 'PW/9-60/GF':[[-100,22,235,82,.80,1600],[-71,10,291,90,.60,1600]],
- 'DB/1-60/A': [[-51,23,278,89,.47,1600],[-78,19,46,162,.23,1600]]
-}
-export function flowerLaunch(build,i){
- const row=flowers[build]?.[Number(arena.infinity)]
- if(!row)return null
- const [x,tilt,lean,aim,speed,rpm]=row
- return {build,x:i?-x:x,z:0,tilt,tiltDir:(lean+i*180)%360,bearing:(aim+i*180)%360,
-  speed,rpm,height:14,down:.25,autoHeight:true}
-}
-
-// Placement preview only. Blade phase is irrelevant without an opponent.
-// Advance a fresh body with exactly the normal tip, gravity and rail forces.
-export function soloPath(c,i){
- const s=make(i,c,()=>0),events=[],path=[]
- for(let k=1;k<=4800*3.8&&!s.out;k++){
-  move(s,k*dt,events)
-  if(arena.infinity&&k%step===0)stabilize(s)
-  if(k%80===0)path.push([s.x,s.z])
- }
- return path
 }
