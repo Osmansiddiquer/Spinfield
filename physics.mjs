@@ -363,29 +363,54 @@ export function pocket(gate){
 export function rackCrest(radius){
  return arena.depth*floor(radius)+max(.010,.0092+arena.grip*.0015)
 }
+// Side pocket lips in tray coordinates (millimetres). The renderer and
+// collision model share the two endpoints. Mirror at x=0 and, on BX-46, z=0.
+export function overLip(infinity){
+ return infinity?[[88,167],[158,112]]:[[95,162],[157,111]]
+}
+function overPlane(side,end){
+ const [[x0,z0],[x1,z1]]=overLip(arena.infinity)
+ const S=arena.size*.001,A=arena.aspect
+ const dx=(x1-x0)*S,dz=(z0-z1)*A*S,length=hypot(dx,dz)
+ return {side,end,x0:x0*S,z0:z0*S*A,nx:dz/length,nz:dx/length,length}
+}
+function overDepth(p,x,z){
+ return (p.side*x-p.x0)*p.nx+(p.end*z-p.z0)*p.nz
+}
+export function pocketDepth(gate,x,z){
+ return gate==='Over'?overDepth(overPlane(Math.sign(x),Math.sign(z)),x,z):abs(z)-pocket(gate).z
+}
+// While a circular blade straddles the lip, its chord must fit between
+// both posts. A diagonal knockout need not keep a constant x coordinate.
+function throughSide(s,p){
+ const d=overDepth(p,s.x,s.z)
+ const along=(p.side*s.x-p.x0)*p.nz-(p.end*s.z-p.z0)*p.nx
+ const half=sqrt(max(0,s.r*s.r-d*d))
+ return along>=half&&along<=p.length-half&&s.vx*p.side*p.nx+s.vz*p.end*p.nz>0
+}
 function admit(s,end,v,t,events,radius){
- const {size:S,infinity:inf}=arena
- if(v<=0||s.vz*end<=0||s.z*end<=0||!inf&&end<0)return false
- const x=abs(s.x),gate=x<=pocket('Xtreme').hi?'Xtreme':'Over'
- const {z,lo,hi}=pocket(gate)
- if(x+s.r>hi||(lo&&x-s.r<lo))return false
- // Side chambers start on the diagonal of the molded tray.
- if(lo&&abs(s.z)<(inf?.112:.111)*S*arena.aspect)return false
- const tip=ground(s.x,s.z)+s.y
- if(tip<rackCrest(radius))return false
- s.passage={gate,end,z,lo,hi}
+ if(v<=0||s.z*end<=0||!arena.infinity&&end<0)return false
+ if(ground(s.x,s.z)+s.y<rackCrest(radius))return false
+ const x=abs(s.x),center=pocket('Xtreme')
+ if(x+s.r<=center.hi&&s.vz*end>0){
+  s.passage={gate:'Xtreme',end,...center}
+ }else{
+  const plane=overPlane(Math.sign(s.x),end)
+  if(!throughSide(s,plane))return false
+  s.passage={gate:'Over',...plane}
+ }
  s.onRail=false;s.ride=false;s.lineExit=null;s.flight=null
- events.push([t,'Entry',s.i,gate])
+ events.push([t,'Entry',s.i,s.passage.gate])
  return true
 }
 function passage(s,t,events){
- const {gate,end,z,lo,hi}=s.passage
- const x=abs(s.x)
- if(s.vz*end<=0||x+s.r>hi||(lo&&x-s.r<lo)){
+ const p=s.passage,side=p.gate==='Over'
+ if(side?!throughSide(s,p):s.vz*p.end<=0||abs(s.x)+s.r>p.hi){
   s.passage=null;return false
  }
- if(s.z*end-s.r>=z){
-  s.out=gate;events.push([t,'Pocket',s.i,gate,s.x,s.z])
+ const depth=side?overDepth(p,s.x,s.z):s.z*p.end-p.z
+ if(depth>=s.r){
+  s.out=p.gate;events.push([t,'Pocket',s.i,p.gate,s.x,s.z])
  }
  return true
 }
@@ -559,7 +584,12 @@ function createRound(config,seed,playerRules){
   for(const s of [a,b])frames.push(s.x,s.z,s.y,s.p,s.w,s.ux,s.uz,s.vx,s.vz,s.vy)
  }
  record()
- const round={frames,events,t:Infinity,advanceTo}
+ // View-only access to the latest solver step between recorded frames.
+ function currentPose(i){
+  const s=i?b:a
+  return [s.x,s.z,s.y,s.p,s.w,s.ux,s.uz,s.vx,s.vz,s.vy]
+ }
+ const round={frames,events,t:Infinity,advanceTo,currentPose}
  function advanceTo(seconds){
   if(Number.isFinite(round.t))return
   const target=Math.min(limit,Math.floor(seconds*4800))
@@ -578,6 +608,7 @@ function createRound(config,seed,playerRules){
    if(!config.quick&&(k%step===0||a.out||b.out||restart))record()
    if(a.out||b.out||restart||k===limit){
     Object.assign(round,adjudicate(a.out,b.out,restart),{firstContact:a.firstContact??null,peaks:[a.peak,b.peak],t})
+    if(restart)round.reason=a.firstContact!==null?'Early contact':'Early exit'
     round.selfExit=(round.finish==='Over'||round.finish==='Xtreme')&&round.firstContact===null
     return
    }
@@ -609,11 +640,39 @@ export function startBattle(config,seed=1){
 export function simulate(config,seed=1,playerRules=false){
  const battle=createRound(config,seed,playerRules)
  battle.advanceTo(150)
- const {advanceTo,frames,...result}=battle
+ const {advanceTo,currentPose,frames,...result}=battle
  return {...result,frames:new Float64Array(frames)}
 }
 
 export function score(result,ownRule=false){
  if(result.selfExit&&ownRule)return {finish:'Own',points:1}
  return {finish:result.finish,points:result.points}
+}
+
+// Stock attack builds. Each row contains the BX-10 and BX-46 releases
+// [x in mm, tilt, tilt bearing, travel bearing, speed in m/s, RPM].
+const flowers={
+ 'DS/3-60/F': [[-79,27,250,65,.39,1600],[-66,10,269,87,.65,1800]],
+ 'SE/3-60/LF':[[-75,13,274,83,.47,1600],[-77,7,152,4,.32,1600]],
+ 'PW/9-60/GF':[[-100,22,235,82,.80,1600],[-71,10,291,90,.60,1600]],
+ 'DB/1-60/A': [[-51,23,278,89,.47,1600],[-78,19,46,162,.23,1600]]
+}
+export function flowerLaunch(build,i){
+ const row=flowers[build]?.[Number(arena.infinity)]
+ if(!row)return null
+ const [x,tilt,lean,aim,speed,rpm]=row
+ return {build,x:i?-x:x,z:0,tilt,tiltDir:(lean+i*180)%360,bearing:(aim+i*180)%360,
+  speed,rpm,height:14,down:.25,autoHeight:true}
+}
+
+// Placement preview only. Blade phase is irrelevant without an opponent.
+// Advance a fresh body with exactly the normal tip, gravity and rail forces.
+export function soloPath(c,i){
+ const s=make(i,c,()=>0),events=[],path=[]
+ for(let k=1;k<=4800*3.8&&!s.out;k++){
+  move(s,k*dt,events)
+  if(arena.infinity&&k%step===0)stabilize(s)
+  if(k%80===0)path.push([s.x,s.z])
+ }
+ return path
 }

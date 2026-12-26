@@ -88,7 +88,7 @@ function cueSheet(b,from=0){
    previousDash=t
    cues.push({t,x:e[3],z:e[4],height:.009,power:.34,sparks:4,life:.095,player:index})
   }else if(type==='Burst'){
-   cues.push({t,name:'burst',x:e[3],z:e[4],height:.017+f[frame(t,index)+2],power:1,gain:.58,sparks:13,life:.18})
+   cues.push({t,name:'burst',x:e[3],z:e[4],height:.017+f[frame(t,index)+2],power:1,gain:.70,sparks:24,life:.34})
   }else if(type==='Pocket'){
    cues.push({t,name:'pocket',x:e[4],z:e[5],height:.01,gain:.41})
   }else if(type==='Rail'&&e[3]===null&&t-previousWall>.19){
@@ -255,18 +255,31 @@ export function createEffects({area,cam}){
   const size=Math.min(1.25,Math.max(.62,h/600))
   ctx.scale(size,size);ctx.lineCap='round'
   const main=q.player===0?'#6ccfff':q.player===1?'#ff707d':'#ffbe47'
-  const radius=(12+17*q.power)*(1-p)
+  if(q.name==='burst'){
+   // A single expanding pressure ring, with short hot fragments trailing it.
+   ctx.save()
+   ctx.scale(1,.74)
+   const ring=16+91*(1-(1-p)**3)
+   ctx.globalAlpha=.88*(1-p)**2
+   ctx.lineWidth=1+5*(1-p)**3
+   ctx.strokeStyle='#ffbc49'
+   ctx.beginPath();ctx.arc(0,0,ring,0,Math.PI*2);ctx.stroke()
+   ctx.strokeStyle='#fff8cf';ctx.lineWidth=2
+   ctx.beginPath();ctx.arc(0,0,ring*.89,0,Math.PI*2);ctx.stroke()
+   ctx.restore()
+  }
+  const radius=(q.name==='burst'?55:12+17*q.power)*(1-p)
   const light=ctx.createRadialGradient(0,0,0,0,0,radius)
   light.addColorStop(0,'#fff');light.addColorStop(.3,main);light.addColorStop(1,main+'00')
   ctx.globalAlpha=.8*(1-p)**3;ctx.fillStyle=light
   ctx.fillRect(-radius,-radius,2*radius,2*radius)
   for(let i=0;i<q.sparks;i++){
    const angle=q.t*27.17+i*2.39996
-   const travel=(.56+.44*Math.cos(i*3.71)**2)*(20+31*q.power)
+   const travel=(.56+.44*Math.cos(i*3.71)**2)*(q.name==='burst'?102:20+31*q.power)
    const distance=travel*(1-(1-p)**2),tail=(1-p)*(5+q.power*10)
    const dx=Math.cos(angle),dy=Math.sin(angle)*.78
    ctx.globalAlpha=(1-p)**1.6
-   ctx.strokeStyle=i%3?main:'#fffbe6';ctx.lineWidth=(1.2+q.power)*(1-p)
+   ctx.strokeStyle=q.name==='burst'&&i%4===1?'#ff7134':i%3?main:'#fffbe6';ctx.lineWidth=(1.2+q.power)*(1-p)
    ctx.beginPath();ctx.moveTo(dx*distance,dy*distance+10*p*p)
    ctx.lineTo(dx*(distance+tail),dy*(distance+tail)+10*p*p);ctx.stroke()
   }
@@ -301,6 +314,13 @@ export function createEffects({area,cam}){
     bank.play(q.name,q.gain,rate**.04*(q.pitch??(1+.025*Math.sin(q.t*231))),pan,q.rise)
    }
    if(!reduced.matches&&q.sparks&&age<q.life)draw(q,age)
+  }
+  if(audible&&bout.debris)for(const path of bout.debris){
+   if(!path)continue
+   for(const contact of path.landings){
+    const t=bout.t+contact.t
+    if(time<t&&t<=now)bank.play(contact.lower?'bowl':'metal',.16,.87)
+   }
   }
   if(playing&&now<bout.t){
    const f=bout.frames,base=Math.min(f.length-20,Math.floor(now*fps)*20)

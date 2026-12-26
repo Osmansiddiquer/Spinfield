@@ -2,9 +2,9 @@ import {randomPair,planLaunch,readLaunch} from './opponent.mjs'
 import {battleSound} from './sound.mjs'
 import {editor,savedPair} from './editor.mjs?player=1'
 import {resolve} from './catalog.mjs'
-import {catchPose} from './finish.mjs'
+import {catchPose,settleSpin,burstMotion,piecePose} from './finish.mjs'
 import * as T from './three.module.min.js'
-import {startBattle,playerMaxRPM,playerMaxHeight,lean,fps,TAU,floor,stride,configure,arena,ground,score} from './physics.mjs'
+import {startBattle,flowerLaunch,soloPath,playerMaxRPM,playerMaxHeight,lean,fps,TAU,floor,stride,configure,arena,ground,score} from './physics.mjs'
 import {stadium,top,shadow,spinning,reshape,releaseModel} from './geometry.mjs'
 const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s))
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(30,1,2,60000), area=$('#viewport'), launch=$('#launch'),dialog=$('dialog'),viewer=$('#viewer'),msg=$('#feedback')
@@ -13,7 +13,7 @@ const {sin,cos,min,max,hypot,PI}=Math,clamp=(x,l=0,h=1)=>min(h,max(l,x)), mix=(a
 let renderer
 try{renderer=new T.WebGLRenderer({canvas:$('#scene'),antialias:true,alpha:true})}
 catch(e){$('#loading').textContent='Enable WebGL 2 to display the stadium.';throw e}
-let bout=null,playing=false,now=0,rate=1,mode=0,zoom=1,angle=0,pitch=.935,last=0,trails=false,draw=true,inspecting=-1
+let bout=null,playing=false,now=0,rate=.5,mode=0,zoom=1,angle=0,pitch=.935,last=0,trails=false,draw=true,inspecting=-1
 function slider(s){s.style.setProperty('--p',100*(+s.value-s.min)/(s.max-s.min)+'%')}
 const audio=battleSound(area,cam,slider)
 let placing=false, before=null
@@ -31,7 +31,7 @@ panes.forEach((p,i)=>{
  <h1>${specs[i].name}</h1>
  <div class="spec"><b>${specs[i].code}</b><span></span><span class="mass">${(specs[i].mass*1000).toFixed(2)} g</span></div>
  <div class="settings setup">
- <div class="rpmField"><div><label for="rpm${i}">Launch RPM</label><input id="rpm${i}" class="typed" aria-label="P${i+1} exact launch RPM" inputmode="numeric" autocomplete="off" title="Launch speed up to 8,500 RPM"></div><input aria-label="${specs[i].name} launch RPM" type="range" min="3000" max="${maxLaunchRPM}" value="${i?8000:8500}" step="100"></div>
+ <div class="rpmField"><div><label for="rpm${i}">Launch RPM</label><input id="rpm${i}" class="typed" aria-label="P${i+1} exact launch RPM" inputmode="numeric" autocomplete="off" title="Launch speed up to 8,500 RPM"></div><input aria-label="${specs[i].name} launch RPM" type="range" min="1500" max="${maxLaunchRPM}" value="${i?8000:8500}" step="100"></div>
  <label><div>Launch tilt <output></output></div><input aria-label="${specs[i].name} launch tilt" type="range" min="0" max="30" value="${i?6:10}"></label>
  <label class="leanControl" title="Where the blade leans. 0° is the far side, 90° right, 180° near, 270° left."><div>Tilt direction <output></output></div><input aria-label="${specs[i].name} tilt direction" type="range" min="0" max="359" value="${pos[i].tiltDir}" step="1"></label>
  <label><div>Release speed <output></output></div><input aria-label="${specs[i].name} horizontal speed" type="range" min="0" max="3" step=".01" value="${pos[i].speed}"></label>
@@ -43,7 +43,7 @@ panes.forEach((p,i)=>{
  const showRPM=(value)=>{
   value=min(value,playerMaxRPM)
   entry.dataset.rpm=value;entry.value=nums(value)
-  entry.classList.toggle('beyond',value<3000||value>maxLaunchRPM)
+  entry.classList.toggle('beyond',value<+rpmBar.min||value>maxLaunchRPM)
   entry.setAttribute('aria-invalid','false')
   rpmBar.value=value;slider(rpmBar);draw=true
  }
@@ -71,6 +71,20 @@ panes.forEach((p,i)=>{
   if(k==="height")pos[i].autoHeight=false
   sync()
  })
+ const flower=document.createElement('button')
+ flower.className='flower'
+ flower.hidden=true
+ p.querySelector('.fine').append(flower)
+ flower.onclick=()=>{
+  const preset=flowerLaunch(specs[i].key,i)
+  if(!placing||!preset||cpu&&i===1)return
+  const {build,tilt,rpm,...location}=preset
+  Object.assign(pos[i],location)
+  p.setRPM(rpm)
+  const angle=p.querySelectorAll('.setup input[type=range]')[1]
+  angle.value=tilt;angle.oninput()
+  sync()
+ }
  p.querySelector('.place').onclick=edit
  p.querySelector('.portrait').onclick=()=>open(i)
 })
@@ -245,7 +259,7 @@ function launchRound(){
 }
 function stepBattle(ms){
  const first=bout.events.length,frame=bout.frames.length
- now+=max(0,(ms-last)/1000)
+ now+=max(0,(ms-last)/1000)*rate
  bout.advanceTo(now)
  for(let j=first;j<bout.events.length;j++){
   const e=bout.events[j]
@@ -262,14 +276,22 @@ function stepBattle(ms){
  }
 }
 const field=playerField
-function duration(){return bout?bout.t+(bout.finishes?.includes('Burst')?.64:.33):Infinity}
+function duration(){
+ if(!bout)return Infinity
+ return bout.t+(bout.finishes?.includes('Burst')?1:bout.finishes?.includes('Spin')?.72:.33)
+}
 function reset(){
  if(playing&&bout?.advanceTo)return
- if(placing){restorePoints();rememberPositions();sync();return}now=0;bout=null;playing=false;msg.textContent='';field()
+ if(placing){restorePoints();rememberPositions();sync();return}now=0;bout=null;playing=false;msg.textContent='';msg.classList.remove('burst');field()
 }
 const toggle=launchRound
 $('#reset').onclick=reset;launch.onclick=toggle
 function select(sel,i){all(sel+' button').forEach((b,j)=>{b.classList.toggle('chosen',j===i);b.setAttribute('aria-pressed',i===j)})}
+const speeds=[.1,.25,.5,1,2]
+all('#speeds button').forEach((b,i)=>b.onclick=()=>{
+ rate=speeds[i];select('#speeds',i);draw=true
+})
+select('#speeds',2)
 all('#cameras button').forEach((b,i)=>b.onclick=()=>{mode=i;zoom=1;angle=0;pitch=[.935,1.5707,.9][i];select('#cameras',i);draw=true})
 $('#trail').onclick=()=>{trails=!trails;$('#trail').setAttribute('aria-pressed',trails);draw=true}
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
@@ -308,11 +330,12 @@ dialog.onclose=()=>{inspecting=-1;area.append(renderer.domElement);draw=true}
 function sample(i,t){
  if(!bout){let c=getConfig()[i];return [c.x/1000,c.z/1000,placing?0:c.height/1000,i?.23:-.5,c.rpm*TAU/60,...lean(i,c),0,0,0]}
  // At the live edge the next sample does not exist yet.
+ if(bout.currentPose&&t===now)return bout.currentPose(i)
  if(bout.advanceTo&&t*fps>=bout.frames.length/20-1){
   const start=bout.frames.length-20+i*stride
   return bout.frames.slice(start,start+stride)
  }
- let f=bout.frames,len=f.length/20-1,k=min(len-1,Math.floor(t*fps)),q=k===len-1?clamp((t-k/fps)/max(1e-8,bout.t-k/fps)):t*fps-k,j=k*20+i*10
+ let f=bout.frames,len=f.length/20-1,k=min(len-1,Math.floor(t*fps)),q=k===len-1?clamp((t-k/fps)/max(1e-8,Number.isFinite(bout.t)?bout.t-k/fps:1/fps)):t*fps-k,j=k*20+i*10
  return Array.from({length:stride},(_,n)=>mix(f[j+n],f[j+n+20],q))
 }
 const up=new T.Vector3(0,1,0)
@@ -329,34 +352,39 @@ function update(i){
  blade.position.setScalar(0);ratchet.position.setScalar(0);bit.position.setScalar(0);blade.rotation.set(0,0,0);ratchet.rotation.set(0,0,0);bit.rotation.set(0,0,0)
  const lock=bout?lockAt(i,now):null
  if(lock)ratchet.rotation.y=bit.rotation.y=lock.q
- if(end)p+=w*end
+ const tail=end?duration()-bout.t:0
+ const progress=end?clamp(end/tail):0
+ const visualSpin=w*(1-progress**3)
+ if(end&&!fall){
+  p+=w*end*(1-progress**3/4)
+  const drift=.04*(1-Math.exp(-end/.04))
+  x+=vx*drift;z+=vz*drift
+  const R=hypot(x,z/arena.aspect),limit=.182*arena.size-specs[i].gear
+  if(R>limit){x*=limit/R;z*=limit/R}
+  h=max(0,h+sample(i,bout.t)[9]*end-4.905*end*end)
+ }
  if(fall){
-  let f=clamp(end/.22),side=i?1:-1
+  const f=clamp(end/.28),side=i?1:-1
   if(fin==='Burst'){
-   // A released ratchet carries the bit with it. Continue from the
-   // terminal velocity and split the axial impulse by mass.
-   const split=bout.events.find(e=>e[1]==='Burst'&&e[2]===i)[6]
-   const spec=specs[i],fraction=spec.blade.g/(1000*spec.mass)
-   const phase=p-w*end,start=ground(x,z)+h,vy=sample(i,bout.t)[9]
-   const spread=1-Math.exp(-end*9),drift=.035*(1-Math.exp(-end/.035))
-   const axis=hypot(u,v),leanScale=sin(axis)/(axis||1)
-   p=0
-   for(const part of [blade,ratchet,bit]){
-    const lower=part!==blade,share=lower?-fraction:1-fraction
-    const lift=split.speed*share
-    // Approximate sliding after separation. Keep the two lower parts aligned.
-    let X=x+vx*drift+share*spread*(u*leanScale*.1+.061*cos(phase))
-    let Z=z+vz*drift+share*spread*(v*leanScale*.1+.061*sin(phase))
-    const R=hypot(X,Z/arena.aspect)
-    if(R>.166*arena.size){const factor=.166*arena.size/R;X*=factor;Z*=factor}
-    const rest=ground(X,Z)-(lower?0:.017+spec.offset)
-    const flight=start+split.gap*share+(vy+lift*cos(axis))*end-4.905*end*end
-    part.position.set(1000*(X-x),1000*(max(rest,flight)-start),1000*(Z-z))
-    const spin=w+(lower?-spec.bladeI:spec.ringI)*split.dq/spec.I
-    part.rotation.set((lower?.89:.13)*spread,-phase+(lower?lock.q+split.turn:0)-spin*drift,0)
+   bout.debris??=[]
+   if(!bout.debris[i]){
+    const split=bout.events.find(e=>e[1]==='Burst'&&e[2]===i)[6]
+    bout.debris[i]=burstMotion(sample(i,bout.t),specs[i],split,lock.q)
    }
-   u*=1-spread;v*=1-spread
+   const {paths}=bout.debris[i]
+   const start=ground(x,z)+h
+   p=u=v=0
+   for(const [j,part] of [blade,ratchet].entries()){
+    const [X,Y,Z,phase,ax,az]=piecePose(paths[j],end)
+    const lean=hypot(ax,az),scale=sin(lean)/(lean||1)
+    const axis=new T.Vector3(ax*scale,cos(lean),az*scale)
+    part.quaternion.setFromUnitVectors(up,axis)
+    part.rotateY(-phase)
+    part.position.set(X-x,Y-start,Z-z).addScaledVector(axis,-paths[j].offset).multiplyScalar(1000)
+   }
+   bit.position.copy(ratchet.position);bit.quaternion.copy(ratchet.quaternion)
   }else if(fin==='Over'||fin==='Xtreme'){
+   p+=w*end*(1-progress**3/4)
    const pose=catchPose(i,fin,x,z,vx,specs[i].r),a=1-(1-f)**3
    const start=arena.depth*floor(min(.182,hypot(x,z/arena.aspect)/arena.size))
    deck=mix(start,pose.y,a)
@@ -364,7 +392,14 @@ function update(i){
    h=h*(1-a)+.014*sin(f*PI)
    // Tilt across the tray rather than through its outer wall.
    u=mix(u,-Math.sign(pose.x||side)*.8,f);v*=1-f;w*=1-.58*f
-  }else{u=side*(.67+f*.6);v=.1;w=0}
+  }else{
+   const before=sample(i,max(0,bout.t-1/fps))
+   const pose=settleSpin(u,v,p,before[4],end)
+   u=pose[0];v=pose[1];p=pose[2]
+   const drift=.06*(1-Math.exp(-end/.06))
+   x+=vx*drift;z+=vz*drift
+   h=max(0,h+sample(i,bout.t)[9]*end-4.905*end*end)
+  }
  }
  let r=hypot(x,z/arena.aspect),y=deck??(r/arena.size<.182?ground(x,z):arena.depth*floor(.182)),len=hypot(u,v),a=len||1
  let nx=sin(len)*u/a,nz=sin(len)*v/a
@@ -373,7 +408,7 @@ function update(i){
  g.position.set(x*1000,y*1000+max(0,h*1000)+max(0,24*sin(len)-20*cos(len)),z*1000)
  const halo=halos[i];halo.visible=arena.size>1&&mode!==2&&!placing&&!fall
  halo.scale.setScalar(25+arena.size*5);halo.position.copy(g.position);halo.position.y+=23;halo.rotation.x=-PI/2
- let spin=spins[i];spin.visible=playing&&w*rate>190&&!fall
+ let spin=spins[i];spin.visible=playing&&visualSpin*rate>190&&!fall
  g.visible=!spin.visible;spin.position.copy(g.position);spin.quaternion.copy(g.quaternion)
  sh.position.set(x*1000,.58,z*1000)
  let attr=sh.geometry.attributes.position
@@ -453,9 +488,10 @@ function render(){
    const rule=score(bout)
    const who=j=>cpu&&j===1?'CPU':'P'+(j+1)
    const how=bout.selfExit?who(1-i)+' self-exit ('+rule.finish+')':rule.finish+' finish'
-   result=bout.finish==='Restart'?'Early contact · No points':i<0?'Draw':who(i)+' wins · '+how+'  +'+rule.points
+   result=bout.finish==='Restart'?bout.reason+' · No points':i<0?'Draw':who(i)+' wins · '+how+'  +'+rule.points
   }
   msg.classList.remove('dual')
+  msg.classList.toggle('burst',!!result&&bout.finish==='Burst')
   if(msg.textContent!==result){msg.textContent=result;msg.style.setProperty('--tone',colors[i]||'var(--lime)')}
 }
 function tick(ms){
@@ -483,6 +519,20 @@ function place(i,x,z){
 function sync(){
  for(const p of pos)p.height=clamp(p.height,0,playerMaxHeight)
  panes.forEach((p,i)=>{
+  const button=p.querySelector('.flower')
+  const preset=placing&&!(cpu&&i===1)&&flowerLaunch(specs[i].key,i)
+  button.hidden=!preset
+  p.solo=null
+  if(preset){
+   const other=pos[1-i],blocked=!cpu&&hypot(preset.x-other.x,preset.z-other.z)<58
+   const current=getConfig()[i]
+   const active=Object.keys(preset).every(k=>k==='autoHeight'||current[k]===preset[k])
+   button.disabled=blocked
+   button.setAttribute('aria-pressed',String(active))
+   button.textContent=blocked?'Move P'+(2-i)+' to free the start':(active?'Solo path':'Flower launch')+' · '+nums(preset.rpm)+' RPM'
+   button.title='Load a low-power launch that loops back through the center. Contact will change its path.'
+   if(active)p.solo=soloPath(current,i)
+  }
   p.querySelector('.autoH').setAttribute('aria-pressed',pos[i].autoHeight)
   p.querySelector('.autoH').textContent='Auto height · '+(pos[i].autoHeight?'On':'Off')
   p.querySelectorAll('.fine input').forEach((el,j)=>{
@@ -510,6 +560,17 @@ function edit(){
 function guides(){
  const W=area.clientWidth,H=area.clientHeight
  map.width=W*2;map.height=H*2;const c=map.getContext('2d');c.scale(2,2)
+ for(const [i,pane] of panes.entries()){
+  if(!pane.solo||cpu&&i===1)continue
+  const point=new T.Vector3()
+  c.save();c.beginPath()
+  for(const [x,z] of pane.solo){
+   point.set(x*1000,ground(x,z)*1000+1,z*1000).project(cam)
+   c.lineTo((point.x+1)*W/2,(1-point.y)*H/2)
+  }
+  c.lineJoin='round';c.lineWidth=4;c.strokeStyle='#09111ec9';c.stroke()
+  c.lineWidth=2.3;c.strokeStyle=colors[i];c.stroke();c.restore()
+ }
  handles=pos.map((p,i)=>{
   if(cpu&&i===1)return null
   let center=tops[i].localToWorld(new T.Vector3(0,24,0)).project(cam)
@@ -578,7 +639,7 @@ function recordOpening(left){
  if($('#difficulty').selectedIndex!==2||typeof Worker==='undefined')return
  // Search for replies for the following round only.
  let worker
- try{worker=new Worker(new URL('./counter.mjs?live=1',import.meta.url),{type:'module'})}
+ try{worker=new Worker(new URL('./counter.mjs?live=2',import.meta.url),{type:'module'})}
  catch{return} // Keep the guide policy if this browser blocks workers.
  analysisWorker=worker
  worker.onmessage=e=>{if(analysisWorker===worker)replies=e.data}

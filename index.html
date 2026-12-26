@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0b0d10"><title>Spinfield — Beyblade X simulator</title>
-<link rel="stylesheet" href="./style.css?live=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23c0ff38' d='M5 24 30 4 48 5 25 20 48 20 20 45 2 45 26 27 3 27Z'/%3E%3C/svg%3E"></head>
+<link rel="stylesheet" href="./style.css?live=2"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23c0ff38' d='M5 24 30 4 48 5 25 20 48 20 20 45 2 45 26 27 3 27Z'/%3E%3C/svg%3E"></head>
 <body class="player">
 <header><div class="brand"><svg viewBox="0 0 54 40" class="logo"><path d="M3 19 22 2H53L44 10H25L22 13H43L21 37H0L9 29H20L27 22H3Z"/><path d="M30 37 48 17H54L36 37Z"/></svg>SPINFIELD</div>
 <div class="matchBar">
@@ -52,6 +52,7 @@
 <aside id="left"></aside><aside id="right"></aside>
 </main>
 <footer>
+<div class="tools speed"><svg viewBox="0 0 24 24"><path d="M3 19a10 10 0 1 1 18 0M12 14l5-6"/><circle cx="12" cy="14" r="1.5"/></svg><div class="segments" id="speeds" aria-label="Battle speed"><button>0.1×</button><button>0.25×</button><button class="chosen">0.5×</button><button>1×</button><button>2×</button></div></div>
 <div class="actions"><button id="reset" title="Reset battle (R)" aria-label="Reset battle"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.5 7M3 4v7h7"/></svg></button><button id="launch" disabled><svg viewBox="0 0 26 22"><path fill="currentColor" stroke="none" d="M13 1H24L15 9H22L5 22L10 13H3Z"/></svg><span>Launch</span></button></div>
 <div class="tools cam"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg><div class="segments" id="cameras" aria-label="Camera"><button class="chosen">Orbit</button><button>Top</button><button>Follow</button></div><button id="trail" class="square" title="Toggle motion trails" aria-label="Motion trails" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12h10m-8 5h5M4 7h6"/><circle cx="17" cy="12" r="4"/></svg></button></div>
 </footer>
@@ -75,6 +76,6 @@
  <button id="cancelParts">Cancel</button><button id="applyParts">Use Beys</button></div>
 </dialog>
 
-<script type="importmap">{"imports":{"./physics.mjs":"./physics.mjs?live=1","./effects.mjs":"./effects.mjs?live=1"}}</script>
-<script type="module" src="./app.mjs?live=1"></script>
+<script type="importmap">{"imports":{"./finish.mjs":"./finish.mjs?live=2","./geometry.mjs":"./geometry.mjs?live=2","./physics.mjs":"./physics.mjs?live=2","./effects.mjs":"./effects.mjs?live=2"}}</script>
+<script type="module" src="./app.mjs?live=2"></script>
 </body></html>
