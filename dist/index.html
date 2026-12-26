@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0b0d10"><title>Spinfield — Beyblade X simulator</title>
-<link rel="stylesheet" href="./style.css?live=3"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23c0ff38' d='M5 24 30 4 48 5 25 20 48 20 20 45 2 45 26 27 3 27Z'/%3E%3C/svg%3E"></head>
+<link rel="stylesheet" href="./style.css?live=6"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23c0ff38' d='M5 24 30 4 48 5 25 20 48 20 20 45 2 45 26 27 3 27Z'/%3E%3C/svg%3E"></head>
 <body class="player">
 <header><div class="brand"><svg viewBox="0 0 54 40" class="logo"><path d="M3 19 22 2H53L44 10H25L22 13H43L21 37H0L9 29H20L27 22H3Z"/><path d="M30 37 48 17H54L36 37Z"/></svg>SPINFIELD</div><span class="segments" id="playMode" role="group" aria-label="Simulator mode">
 <button aria-pressed="true" class="chosen" title="Play on a standard stadium">Player</button>
@@ -64,7 +64,8 @@
  <div id="sectionView" title="Dots mark the edge of the gentler center. The dashed line shows the original profile at the selected steepness, or the stock bowl when the center is unchanged.">
  <svg viewBox="0 0 160 40" aria-hidden="true"><path id="reference"/><path id="profile"/><circle r="2.7"/><circle r="2.7"/></svg>
  <div><b id="centerMM"></b> center<span><b id="degrees"></b> rim angle</span><span id="rise"></span></div></div>
- <div id="shapeButtons"><div class="floorButtons"><button id="floorOpen">Edit floor</button><button id="stock" title="Restore the original shape, 15% bounce and 100% friction">Reset bowl</button></div><button id="compare"><svg viewBox="0 0 24 24"><path d="M3 3v17h18M8 15v-4m5 4V5m5 10V8"/></svg>Compare slopes</button></div>
+ <div id="shapeButtons"><select id="solver" aria-label="Lab contact model" title="Contact model for manual Lab launches and slope comparisons">
+ <option value="rigid">Rigid body</option><option value="classic">Classic</option></select><div class="floorButtons"><button id="floorOpen">Edit floor</button><button id="stock" title="Restore the original shape, 15% bounce and 100% friction">Reset bowl</button></div><button id="compare"><svg viewBox="0 0 24 24"><path d="M3 3v17h18M8 15v-4m5 4V5m5 10V8"/></svg>Compare slopes</button></div>
 </section>
 <main>
 <section id="arena">
@@ -199,6 +200,10 @@
 <table><thead><tr><th>Part</th><th>Dran Sword</th><th>Hells Scythe</th></tr></thead><tbody>
 <tr><td>Blade</td><td>34.77 g</td><td>33.12 g</td></tr><tr><td>Ratchet</td><td>3-60 · 6.33 g</td><td>4-60 · 6.35 g</td></tr><tr><td>Bit</td><td>Flat · 2.22 g</td><td>Taper · 2.22 g</td></tr><tr><td>Blade diameter</td><td>48.5 mm</td><td>48 mm</td></tr></tbody></table>
 <p>Sample weights come from <a href="https://www.beybase.com/beyblade-part-weights-database/" target="_blank" rel="noopener">BeyBase</a>. Diameters follow the wiki entries for <a href="https://beybladewiki.com/toys/part/blade-dransword" target="_blank" rel="noopener">Dran Sword</a> and <a href="https://beybladewiki.com/toys/part/blade-hellsscythe" target="_blank" rel="noopener">Hells Scythe</a>. Individual parts vary.</p>
+<h3>Lab contact models</h3>
+<p><b>Rigid body</b> is the default for manual Lab launches. The axis turns about the angular momentum vector. Floor, gear and opponent contacts act at their actual modeled offsets from the mass center. Look in the round log for the tilt toward the rail, tooth overlap, slip speed and post rebounds. Switch models to rerun the same release and blade orientations.</p>
+<p>The model uses an estimated inertia tensor and continuous gear contact. It does not resolve individual tooth impacts, deformation or wear. The pocket model allows a return after contact with a post. Once the full blade crosses the mouth the result is final. Chamber geometry, friction, impact losses, spin stoppage and lock strength are approximate. Finish frequencies have not been calibrated.</p>
+<p><b>Classic</b> reproduces Player, saved examples, guide and batch runs. Those studies use the earlier model. The notes below describe Classic.</p>
 <h3>Physics and limits</h3>
 <p>The solver takes 4,800 steps per simulated second. It models gravity along a sloped floor, tip slip, spin drag and approximate gyroscopic precession. Rotating blade profiles determine contact. Impact impulses change velocity and spin. Rail contact trades spin for speed through a bit-dependent effective gear radius. The original pair uses 5.7 mm.</p>
 <p>Click the RPM number and type a positive whole number. The slider covers 3,000–16,000. A highlighted number is outside that range. Extreme spin rates can exceed the time resolution and calibration of this model. Horizontal release speed is separate from spin RPM. Placement &amp; aim adjusts the tip position relative to center, height above the local bowl and downward velocity. Launch direction controls travel. Tilt direction sets where the blade leans relative to its tip, independently of travel and spin. Both use 0° toward the far side, 90° right, 180° near and 270° left. At zero tilt the direction has no effect. Drag the green diamond to rotate the lean in Placement &amp; aim. Reset preserves the release controls and varies blade alignment. Reset inside placement restores the default positions and velocities. The CSV contains simulation samples up to the finish at 240 Hz plus the final instant. The model estimates the bowl and rail geometry, friction, inertias, bounce and lock strength. The exit test checks the direction of motion, clearance over the rack and full passage through the pocket. There is no minimum speed, required hit or random finish roll. A Bey can clear or graze another Bey. For a direct landing on the other top, overlap correction and a small rebound replace a full two-body vertical impact. Tilt and vertical motion are simplified, and the finishing animation is illustrative. The original meshes and emblems are visual approximations.</p>
@@ -241,6 +246,6 @@
  <button id="cancelParts">Cancel</button><button id="applyParts">Apply both</button></div>
 </dialog>
 
-<script type="importmap">{"imports":{"./playbook.mjs":"./playbook.mjs?live=3","./finish.mjs":"./finish.mjs?live=3","./geometry.mjs":"./geometry.mjs?live=3","./physics.mjs":"./physics.mjs?live=3","./effects.mjs":"./effects.mjs?live=3"}}</script>
-<script type="module" src="./app.mjs?live=4"></script>
+<script type="importmap">{"imports":{"./playbook.mjs":"./playbook.mjs?live=3","./finish.mjs":"./finish.mjs?live=3","./geometry.mjs":"./geometry.mjs?live=3","./physics.mjs":"./physics.mjs?live=6","./effects.mjs":"./effects.mjs?live=3"}}</script>
+<script type="module" src="./app.mjs?live=6"></script>
 </body></html>

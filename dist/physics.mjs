@@ -397,7 +397,14 @@ export function pocketDepth(gate,x,z){
 }
 // While a circular blade straddles the lip, its chord must fit between
 // both posts. A diagonal knockout need not keep a constant x coordinate.
+// The rigid-body Lab tracks the tip and blade center separately.
+function bladeCenter(s){
+ if(s.nx===undefined)return s
+ const h=.024+s.offset
+ return {x:s.x+h*s.nx,z:s.z+h*s.nz,r:s.r,vx:s.vx,vz:s.vz}
+}
 function throughSide(s,p){
+ s=bladeCenter(s)
  const d=overDepth(p,s.x,s.z)
  const along=(p.side*s.x-p.x0)*p.nz-(p.end*s.z-p.z0)*p.nx
  const half=sqrt(max(0,s.r*s.r-d*d))
@@ -405,8 +412,10 @@ function throughSide(s,p){
 }
 function admit(s,end,v,t,events,radius){
  if(v<=0||s.z*end<=0||!arena.infinity&&end<0)return false
- if(ground(s.x,s.z)+s.y<rackCrest(radius))return false
- const x=abs(s.x),center=pocket('Xtreme')
+ // A tilted tip must also clear the edge on its low side.
+ const drop=s.nx===undefined?0:s.tip*sqrt(s.nx*s.nx+s.nz*s.nz)
+ if(ground(s.x,s.z)+s.y-drop<rackCrest(radius))return false
+ const x=abs(bladeCenter(s).x),center=pocket('Xtreme')
  if(x+s.r<=center.hi&&s.vz*end>0){
   s.passage={gate:'Xtreme',end,...center}
  }else{
@@ -419,17 +428,18 @@ function admit(s,end,v,t,events,radius){
  return true
 }
 function passage(s,t,events){
- const p=s.passage,side=p.gate==='Over'
- if(side?!throughSide(s,p):s.vz*p.end<=0||abs(s.x)+s.r>p.hi){
+ const p=s.passage,side=p.gate==='Over',center=bladeCenter(s)
+ if(side&&s.resolvePosts)return s.resolvePosts(s,p,t,events)
+ if(side?!throughSide(s,p):s.vz*p.end<=0||abs(center.x)+s.r>p.hi){
   s.passage=null;return false
  }
- const depth=side?overDepth(p,s.x,s.z):s.z*p.end-p.z
+ const depth=side?overDepth(p,center.x,center.z):center.z*p.end-p.z
  if(depth>=s.r){
   s.out=p.gate;events.push([t,'Pocket',s.i,p.gate,s.x,s.z])
  }
  return true
 }
-function boundary(s,t,events){
+function boundary(s,t,events,resolveWall=null){
  const gear=s.gear
  const {infinity:inf,size:S,aspect:A}=arena
  let X=s.x/S,Z=s.z/(S*A),side=Math.sign(X),end=inf&&Z>0?1:-1
@@ -468,7 +478,14 @@ function boundary(s,t,events){
  }
  let norm=hypot(nx,nz/A);nx/=norm;nz/=A*norm
  let penetration=(r-wall)*S/norm+gear
- if(penetration<-.00012||s.cool>0&&penetration<0){s.onRail=false;s.travel=0;return}
+ // Let Lab project its tilted gear onto the same stadium geometry.
+ let patch
+ if(resolveWall){
+  if(penetration<-.012){s.onRail=false;s.travel=0;return}
+  patch=resolveWall.patch(s,nx,nz,gear-penetration,nose)
+  penetration+=patch.reach-gear
+ }
+ if(resolveWall?penetration<0:penetration<-.00012||s.cool>0&&penetration<0){s.onRail=false;s.travel=0;return}
  let v=s.vx*nx+s.vz*nz,vt=s.vx*nz-s.vz*nx
  if((inf||Z>0)&&v>0){
   const u=wall-r
@@ -476,7 +493,11 @@ function boundary(s,t,events){
   if(admit(s,inf?end:1,v,t,events,radius)&&passage(s,t,events))return
  }
  if(penetration>0&&s.y<=.010)s.touched=true
- if(penetration>0){s.x-=nx*penetration;s.z-=nz*penetration}
+ if(penetration>0){
+  const altitude=resolveWall?ground(s.x,s.z)+s.y:0
+  s.x-=nx*penetration;s.z-=nz*penetration
+  if(resolveWall)s.y=max(0,altitude-ground(s.x,s.z))
+ }
  const rack=racks[arena.grip]
  // Count individual approaches, not every solver step during a ride.
  if(t-(s.lastWall??-1)>.012){
@@ -484,6 +505,10 @@ function boundary(s,t,events){
   s.wall=[t,'Rail',s.i,null];events.push(s.wall)
  }
  s.lastWall=t
+ if(resolveWall){
+  resolveWall.react(s,t,events,nx,nz,patch,rack)
+  return
+ }
  if(nose||s.cool>0||s.y>rack.reach+(s.bit.id.startsWith("G")?.002:0)||s.w<115||v>rack.approach||vt< -rack.reverse){
   if(v>0){let impulse=(1+rack.bounce)*v;s.vx-=impulse*nx;s.vz-=impulse*nz}
   return
@@ -671,3 +696,7 @@ export function score(result,ownRule=false){
  if(result.selfExit&&ownRule)return {finish:'Own',points:1}
  return {finish:result.finish,points:result.points}
 }
+
+// The Lab uses the same arena, part geometry, opening state and lock rules.
+// These helpers do not enable the Lab contact model for live Player rounds.
+export {make,shape,support,boundary,passage}

@@ -1,3 +1,4 @@
+import {rigidBattle} from './rigid.mjs'
 import {randomPair,planLaunch,readLaunch} from './opponent.mjs'
 import {battleSound} from './sound.mjs'
 import {editor,savedPair} from './editor.mjs'
@@ -253,7 +254,15 @@ function setGrip(g){
  }
 }
 all('#grip button').forEach((b,g)=>b.onclick=()=>setGrip(g))
+const solver=$('#solver')
+const labRun=(cfg,seed)=>solver.value==='rigid'?rigidBattle(cfg,seed):simulate(cfg,seed)
+solver.onchange=()=>{
+ if(!bout||simple)return
+ const seed=bout.seed
+ reset();toggle(seed)
+}
 function example(choice){
+ solver.value='classic'
  const dragon=choice==='dragonic',grip=choice==='grip',dual=choice==='clash'
 
  if(placing)edit()
@@ -283,7 +292,7 @@ function indexLocks(){
  if(!bout.clashes.length)looping=false
  bout.traces=[[],[]];bout.actions=[];bout.walls=[[],[]]
  for(let e of bout.events){
-  if(e[1]==='Entry'||e[1]==='Pocket')continue
+  if(['Entry','Pocket','Post','Return'].includes(e[1]))continue
   if(e[1]==='Rail'){bout.walls[e[2]].push(e);continue}
   if(e[1]!=='Lock'){bout.actions.push(e);continue}
   let log=bout.traces[e[2]]
@@ -418,7 +427,7 @@ function toggle(exampleSeed){
  if(!playing&&navigator.userActivation?.isActive)audio.unlock()
  if(!bout){
   let launchSeed=typeof exampleSeed==="number"?exampleSeed:crypto.getRandomValues(new Uint32Array(1))[0]
-  const config=getConfig();bout=simulate(config,launchSeed);bout.bits=specs.map(s=>s.bit.id);bout.rpmScale=max(maxLaunchRPM,...config.map(p=>p.rpm));bout.seed=launchSeed;indexLocks()
+  const config=getConfig();bout=labRun(config,launchSeed);bout.bits=specs.map(s=>s.bit.id);bout.rpmScale=max(maxLaunchRPM,...config.map(p=>p.rpm));bout.seed=launchSeed;indexLocks()
  }
  if(now>=playLength())now=0
  playing=!playing;last=performance.now();field()
@@ -482,7 +491,7 @@ $('#compare').onclick=async()=>{
   let result
   try{
    configure(inf,size,grip,k,radius,B,F,pattern,depthPct,lining,insertWidth)
-   result=k===current&&bout?bout:simulate(cfg,seed)
+   result=k===current&&bout?bout:labRun(cfg,seed)
   }finally{configure(inf,size,grip,current,radius,B,F,pattern,depthPct,lining,insertWidth)}
   const row=scores.insertRow(),btn=document.createElement('button')
   if(k===current)row.className='current'
@@ -522,6 +531,14 @@ function open(i=-1){
    if(name==='Dragonic Break')report.push(time+'Dragonic Break · '+e[5].toFixed(2)+' m on the second pass · '+e[6].toFixed(2)+' m/s')
    if(name==='Hop'||name==='Recatch')report.push(time+'P'+(id+1)+(name==='Hop'?' rail hop · '+e[5].toFixed(1)+' N':' rail catch · '+e[5].toFixed(2)+' m/s'))
    if(name==='Hit'&&e[5]>=0)report.push(time+'P'+(e[5]+1)+' ratchet · '+(1e3*e[6+e[5]]).toFixed(3)+' mN·m·s')
+  }
+  if(bout.rigid){
+   report.unshift('Rigid body · Lab')
+   for(const [t,event,i,time,c] of bout.events){
+    if(t>now)break
+    if(event==='Rail'&&c&&time<=now)report.push(time.toFixed(5)+' s   P'+(i+1)+' rail · '+degrees(c.tilt).toFixed(1)+'° toward line · '+(1000*c.overlap).toFixed(2)+' mm overlap · '+c.slip.toFixed(2)+' m/s slip')
+    if(event==='Post'||event==='Return')report.push(t.toFixed(5)+' s   P'+(i+1)+(event==='Post'?' hit the side post':' returned to the bowl'))
+   }
   }
   info.textContent=report.join('\n')
  }
@@ -607,11 +624,11 @@ function update(i){
    h=max(0,h+sample(i,bout.t)[9]*end-4.905*end*end)
   }
  }
- let r=hypot(x,z/arena.aspect),y=deck??(r/arena.size<.182?ground(x,z):arena.depth*floor(.182)),len=hypot(u,v),a=len||1
+ let r=hypot(x,z/arena.aspect),y=deck??(bout?.rigid||r/arena.size<.182?ground(x,z):arena.depth*floor(.182)),len=hypot(u,v),a=len||1
  let nx=sin(len)*u/a,nz=sin(len)*v/a
  g.quaternion.setFromUnitVectors(up,new T.Vector3(nx,cos(len),nz))
  g.rotateY(-p)
- g.position.set(x*1000,y*1000+max(0,h*1000)+max(0,24*sin(len)-20*cos(len)),z*1000)
+ g.position.set(x*1000,y*1000+(bout?.rigid&&!end?h*1000:max(0,h*1000)+max(0,24*sin(len)-20*cos(len))),z*1000)
  const halo=halos[i];halo.visible=arena.size>1&&mode!==2&&!placing&&!fall
  halo.scale.setScalar(25+arena.size*5);halo.position.copy(g.position);halo.position.y+=23;halo.rotation.x=-PI/2
  let spin=spins[i];spin.visible=playing&&visualSpin*rate>190&&!fall
@@ -745,11 +762,11 @@ function render(){
  if(msg.textContent!==feedback){msg.textContent=feedback;msg.style.setProperty('--tone',tone)}
 }
 $('#data').onclick=()=>{
- let lines=['stadium,scale,steepness,grip,release_seed,t_s,top,x_m,z_m,clearance_m,phase_rad,rpm,tilt_x_rad,tilt_z_rad,vx_m_s,vz_m_s,vy_m_s,lock_deg,peak_lock_deg,player,ratchet,bit,release_height_mm,center_radius_pct,center_radius_mm,tilt_direction_deg,floor_bounce_pct,floor_friction_pct,pattern,groove_depth_mm,inner_grip_pct,insert_radius_pct']
+ let lines=['stadium,scale,steepness,grip,release_seed,t_s,top,x_m,z_m,clearance_m,phase_rad,rpm,tilt_x_rad,tilt_z_rad,vx_m_s,vz_m_s,vy_m_s,lock_deg,peak_lock_deg,player,ratchet,bit,release_height_mm,center_radius_pct,center_radius_mm,tilt_direction_deg,floor_bounce_pct,floor_friction_pct,pattern,groove_depth_mm,inner_grip_pct,insert_radius_pct,solver']
  for(let j=0;j<bout.frames.length;j+=10){
   let a=bout.frames.slice(j,j+10);a[4]*=60/TAU;let t=min(Math.floor(j/20)/fps,bout.t)
   let {q,peak}=lockAt((j/10)%2,t)
-  lines.push([arena.infinity?"Infinity":"Xtreme",arena.size,arena.grade,racks[arena.grip].name,bout.seed,t.toFixed(6),specs[(j/10)%2].name,...Array.from(a,x=>x.toFixed(6)),degrees(q).toFixed(4),degrees(peak).toFixed(4),1+(j/10)%2,specs[(j/10)%2].rat.id,specs[(j/10)%2].bit.id,pos[(j/10)%2].height,arena.center,(1000*transition()*arena.size).toFixed(2),pos[(j/10)%2].tiltDir,arena.bounce,arena.friction,patterns[arena.pattern],(1000*grooveDepth()).toFixed(3),arena.lining,arena.width].join(','))
+  lines.push([arena.infinity?"Infinity":"Xtreme",arena.size,arena.grade,racks[arena.grip].name,bout.seed,t.toFixed(6),specs[(j/10)%2].name,...Array.from(a,x=>x.toFixed(6)),degrees(q).toFixed(4),degrees(peak).toFixed(4),1+(j/10)%2,specs[(j/10)%2].rat.id,specs[(j/10)%2].bit.id,pos[(j/10)%2].height,arena.center,(1000*transition()*arena.size).toFixed(2),pos[(j/10)%2].tiltDir,arena.bounce,arena.friction,patterns[arena.pattern],(1000*grooveDepth()).toFixed(3),arena.lining,arena.width,bout.rigid?'rigid':'classic'].join(','))
  }
  let url=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'})),link=document.createElement('a');link.href=url;link.download='spinfield-'+racks[arena.grip].name+'-size'+arena.size+'-slope'+arena.grade+'-'+bout.seed+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1500)
 }
@@ -798,7 +815,7 @@ function sync(){
 }
 function edit(){
  if(bout?.advanceTo&&!playing)reset()
- placing=!placing;$('#stadia').disabled=placing;for(let el of [scale,grade,center,bounce,friction,$('#compare'),$('#stock'),$('#floorOpen'),$('#batchOpen'),$('#guideOpen')])el.disabled=placing;document.body.classList.toggle('placing',placing);showControls()
+ placing=!placing;$('#stadia').disabled=placing;for(let el of [scale,grade,center,bounce,friction,solver,$('#compare'),$('#stock'),$('#floorOpen'),$('#batchOpen'),$('#guideOpen')])el.disabled=placing;document.body.classList.toggle('placing',placing);showControls()
  if(placing){before=[mode,pitch,angle,zoom];mode=1;pitch=1.5707;angle=0;zoom=1;sync()}
  else { [mode,pitch,angle,zoom]=before;rememberPositions() }
  map.hidden=!placing
@@ -861,6 +878,7 @@ const batchActions={
  show:()=>open(-3),
  current:()=>({name:'Current launch',inf:arena.infinity,grip:arena.grip,size:arena.size,cfg:getConfig()}),
  load:(setup,row,replay)=>{
+  if(replay)solver.value='classic'
   dialog.close()
   reset()
   lining=setup.lining??100;insertWidth=setup.width??100;pattern=setup.pattern??0;depthPct=setup.relief??4;scale.value=row.size;grade.value=row.grade;center.value=setup.center??stockCenter;bounce.value=setup.bounce??15;friction.value=setup.friction??100
@@ -1024,7 +1042,7 @@ if(location.hash==='#narrow'){
 
 import {installGuide} from './guide.mjs'
 installGuide({open,load:batchActions.load,playRound(setup,a,cb){
- batchActions.load(setup,a,false)
+ solver.value='classic';batchActions.load(setup,a,false)
  all('#cameras button')[1].click();all('#speeds button')[4].click()
  if(!trails)$('#trail').click()
  looping=false;endRound=cb;toggle()
@@ -1038,6 +1056,7 @@ installGuide({open,load:batchActions.load,playRound(setup,a,cb){
 import {insertPreset} from './insert.mjs'
 import {floorEditor} from './floor-editor.mjs'
 function loadOrbit(i){
+ solver.value='classic'
  const setup=insertPreset(i)
  batchActions.load(setup,setup,false)
  all('#cameras button')[1].click();all('#speeds button')[3].click()
