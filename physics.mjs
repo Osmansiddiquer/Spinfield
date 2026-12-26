@@ -1,3 +1,4 @@
+import {rigidModel} from './rigid.mjs'
 import {defaults,resolve} from './catalog.mjs'
 // SI throughout. Positive phase clockwise as seen from above. x right, z toward exit.
 export const PI=Math.PI, TAU=2*PI, dt=1/4800, fps=240, step=4800/fps, stride=10;
@@ -397,7 +398,14 @@ export function pocketDepth(gate,x,z){
 }
 // While a circular blade straddles the lip, its chord must fit between
 // both posts. A diagonal knockout need not keep a constant x coordinate.
+// The rigid-body model tracks the tip and blade center separately.
+function bladeCenter(s){
+ if(s.nx===undefined)return s
+ const h=.024+s.offset
+ return {x:s.x+h*s.nx,z:s.z+h*s.nz,r:s.r,vx:s.vx,vz:s.vz}
+}
 function throughSide(s,p){
+ s=bladeCenter(s)
  const d=overDepth(p,s.x,s.z)
  const along=(p.side*s.x-p.x0)*p.nz-(p.end*s.z-p.z0)*p.nx
  const half=sqrt(max(0,s.r*s.r-d*d))
@@ -405,8 +413,10 @@ function throughSide(s,p){
 }
 function admit(s,end,v,t,events,radius){
  if(v<=0||s.z*end<=0||!arena.infinity&&end<0)return false
- if(ground(s.x,s.z)+s.y<rackCrest(radius))return false
- const x=abs(s.x),center=pocket('Xtreme')
+ // A tilted tip must also clear the edge on its low side.
+ const drop=s.nx===undefined?0:s.tip*sqrt(s.nx*s.nx+s.nz*s.nz)
+ if(ground(s.x,s.z)+s.y-drop<rackCrest(radius))return false
+ const x=abs(bladeCenter(s).x),center=pocket('Xtreme')
  if(x+s.r<=center.hi&&s.vz*end>0){
   s.passage={gate:'Xtreme',end,...center}
  }else{
@@ -419,17 +429,18 @@ function admit(s,end,v,t,events,radius){
  return true
 }
 function passage(s,t,events){
- const p=s.passage,side=p.gate==='Over'
- if(side?!throughSide(s,p):s.vz*p.end<=0||abs(s.x)+s.r>p.hi){
+ const p=s.passage,side=p.gate==='Over',center=bladeCenter(s)
+ if(side&&s.resolvePosts)return s.resolvePosts(s,p,t,events)
+ if(side?!throughSide(s,p):s.vz*p.end<=0||abs(center.x)+s.r>p.hi){
   s.passage=null;return false
  }
- const depth=side?overDepth(p,s.x,s.z):s.z*p.end-p.z
+ const depth=side?overDepth(p,center.x,center.z):center.z*p.end-p.z
  if(depth>=s.r){
   s.out=p.gate;events.push([t,'Pocket',s.i,p.gate,s.x,s.z])
  }
  return true
 }
-function boundary(s,t,events){
+function boundary(s,t,events,resolveWall=null){
  const gear=s.gear
  const {infinity:inf,size:S,aspect:A}=arena
  let X=s.x/S,Z=s.z/(S*A),side=Math.sign(X),end=inf&&Z>0?1:-1
@@ -468,7 +479,14 @@ function boundary(s,t,events){
  }
  let norm=hypot(nx,nz/A);nx/=norm;nz/=A*norm
  let penetration=(r-wall)*S/norm+gear
- if(penetration<-.00012||s.cool>0&&penetration<0){s.onRail=false;s.travel=0;return}
+ // Project the tilted gear onto the same stadium geometry.
+ let patch
+ if(resolveWall){
+  if(penetration<-.012){s.onRail=false;s.travel=0;return}
+  patch=resolveWall.patch(s,nx,nz,gear-penetration,nose)
+  penetration+=patch.reach-gear
+ }
+ if(resolveWall?penetration<0:penetration<-.00012||s.cool>0&&penetration<0){s.onRail=false;s.travel=0;return}
  let v=s.vx*nx+s.vz*nz,vt=s.vx*nz-s.vz*nx
  if((inf||Z>0)&&v>0){
   const u=wall-r
@@ -476,7 +494,11 @@ function boundary(s,t,events){
   if(admit(s,inf?end:1,v,t,events,radius)&&passage(s,t,events))return
  }
  if(penetration>0&&s.y<=.010)s.touched=true
- if(penetration>0){s.x-=nx*penetration;s.z-=nz*penetration}
+ if(penetration>0){
+  const altitude=resolveWall?ground(s.x,s.z)+s.y:0
+  s.x-=nx*penetration;s.z-=nz*penetration
+  if(resolveWall)s.y=max(0,altitude-ground(s.x,s.z))
+ }
  const rack=racks[arena.grip]
  // Count individual approaches, not every solver step during a ride.
  if(t-(s.lastWall??-1)>.012){
@@ -484,6 +506,10 @@ function boundary(s,t,events){
   s.wall=[t,'Rail',s.i,null];events.push(s.wall)
  }
  s.lastWall=t
+ if(resolveWall){
+  resolveWall.react(s,t,events,nx,nz,patch,rack)
+  return
+ }
  if(nose||s.cool>0||s.y>rack.reach+(s.bit.id.startsWith("G")?.002:0)||s.w<115||v>rack.approach||vt< -rack.reverse){
   if(v>0){let impulse=(1+rack.bounce)*v;s.vx-=impulse*nx;s.vz-=impulse*nz}
   return
@@ -598,9 +624,12 @@ function stabilize(s){
 }
 // Both the live arena and the offline tools use the same fixed-step solver.
 // A round only acquires a result once it reaches a finish or the time limit.
-function createRound(config,seed,playerRules){
+// Live play, Lab, and CPU search share the same integration order.
+function createRound(config,seed,playerRules,model){
+ const advance=model?.move??move,impact=model?.collide??collide
  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
  const a=make(0,config[0],rand),b=make(1,config[1],rand),events=[],frames=[]
+ if(model){model.init(a,config[0]);model.init(b,config[1])}
  const limit=4800*150
  let k=0
  function record(){
@@ -613,13 +642,14 @@ function createRound(config,seed,playerRules){
   return [s.x,s.z,s.y,s.p,s.w,s.ux,s.uz,s.vx,s.vz,s.vy]
  }
  const round={frames,events,t:Infinity,advanceTo,currentPose}
+ if(model)round.rigid=true
  function advanceTo(seconds){
   if(Number.isFinite(round.t))return
   const target=Math.min(limit,Math.floor(seconds*4800))
   while(k<target){
    const t=++k*dt
-   move(a,t,events);move(b,t,events)
-   if(!a.out&&!b.out)collide(a,b,t,events)
+   advance(a,t,events);advance(b,t,events)
+   if(!a.out&&!b.out)impact(a,b,t,events)
    // A contact before both releases touch the stadium voids a Player round.
    const restart=playerRules&&(!a.touched||!b.touched)&&(a.firstContact!==null||!!a.out||!!b.out)
    if(!restart){
@@ -627,10 +657,11 @@ function createRound(config,seed,playerRules){
     if(!b.out&&b.w<=0){b.w=0;b.out='Spin'}
     stepLock(a,t,events);stepLock(b,t,events)
    }
-   if(arena.infinity&&k%step===0&&!a.out&&!b.out){stabilize(a);stabilize(b)}
+   if(!model&&arena.infinity&&k%step===0&&!a.out&&!b.out){stabilize(a);stabilize(b)}
    if(!config.quick&&(k%step===0||a.out||b.out||restart))record()
    if(a.out||b.out||restart||k===limit){
     Object.assign(round,adjudicate(a.out,b.out,restart),{firstContact:a.firstContact??null,peaks:[a.peak,b.peak],t})
+    if(!config.quick)followWinner(round,a,b,advance)
     if(restart)round.reason=a.firstContact!==null?'Early contact':'Early exit'
     round.selfExit=(round.finish==='Over'||round.finish==='Xtreme')&&round.firstContact===null
     return
@@ -650,24 +681,74 @@ export function adjudicate(left,right,restart=false){
 }
 
 export const playerMaxRPM=8500,playerMaxHeight=914.4 // 3 ft in millimetres
-export function startBattle(config,seed=1){
+function playerReleases(config){
  const releases=config.map(c=>{
   if(!Number.isSafeInteger(c.rpm)||c.rpm<1)throw RangeError('Invalid launch RPM')
   const height=c.height??14
   if(!Number.isFinite(height))throw RangeError('Invalid release height')
   return {...c,rpm:Math.min(c.rpm,playerMaxRPM),height:Math.max(0,Math.min(height,playerMaxHeight))}
  })
- return createRound(releases,seed,true)
+ releases.quick=config.quick
+ return releases
+}
+export function startBattle(config,seed=1){
+ return createRound(playerReleases(config),seed,true,rigidModel)
 }
 
 export function simulate(config,seed=1,playerRules=false){
- const battle=createRound(config,seed,playerRules)
+ return runModel(config,seed,playerRules,playerRules?rigidModel:null)
+}
+export function runModel(config,seed,playerRules,model){
+ const battle=createRound(playerRules?playerReleases(config):config,seed,playerRules,model)
  battle.advanceTo(150)
  const {advanceTo,currentPose,frames,...result}=battle
- return {...result,frames:new Float64Array(frames)}
+ const output={...result,frames:new Float64Array(frames)}
+ if(battle.survivor)Object.defineProperty(output,'survivor',{value:battle.survivor})
+ return output
 }
 
 export function score(result,ownRule=false){
  if(result.selfExit&&ownRule)return {finish:'Own',points:1}
  return {finish:result.finish,points:result.points}
+}
+
+// Shared geometry and part helpers for the rigid-body model.
+export {make,shape,support,boundary,passage}
+
+// After scoring, advance an independent copy of the surviving top. Neither
+// its subsequent motion nor its events can affect the result or match CSV.
+// Sample lazily so batch runs and the decision frame do no extra simulation.
+export const finishSeconds=3
+export function followWinner(result,a,b,advance){
+ if(result.winner<0)return result
+ const original=result.winner?b:a
+ let s,k=0
+ const path=[],events=[]
+ function capture(){
+  path.push([s.x,s.z,s.y,s.p,s.w,s.ux,s.uz,s.vx,s.vz,s.vy])
+ }
+ function survivor(age){
+  const sample=Math.min(finishSeconds,Math.max(0,age))*fps
+  if(!s){
+   s={...original,wall:original.wall?.slice(),flight:original.flight&&{...original.flight},
+    chain:original.chain&&{...original.chain},passage:original.passage&&{...original.passage}}
+   capture()
+  }
+  while(path.length<=Math.ceil(sample)){
+   for(let n=0;n<step&&!s.out;n++)advance(s,result.t+(++k)*dt,events)
+   capture()
+  }
+  const i=Math.floor(sample),a=path[i],b=path[Math.ceil(sample)]
+  return a.map((x,j)=>x+(sample-i)*(b[j]-x))
+ }
+ Object.defineProperty(result,'survivor',{value:survivor})
+ return result
+}
+
+// Run the finish in real time. Only the fraction of the crossing frame
+// before the decision uses the selected battle speed.
+export function frameTime(previous,elapsed,speed,finish){
+ if(previous>=finish)return previous+elapsed
+ const next=previous+elapsed*speed
+ return next<=finish?next:finish+(next-finish)/speed
 }
