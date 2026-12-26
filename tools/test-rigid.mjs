@@ -133,7 +133,7 @@ console.log('Both stadiums passed. All six Over pockets and Player early exits t
 // between the two posts and exposed a missing tray floor.
 const {blades}=await import('../dist/catalog.mjs')
 configure(false)
-for(const index of [1,12,211]){
+for(const index of [1,11,12,18,19,211]){
  let seed=Math.imul(index+137,2654435761)>>>0
  const u=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
  const keys=[index%12,(index%12+1+Math.floor(index/12)%11)%12]
@@ -141,13 +141,22 @@ for(const index of [1,12,211]){
   bearing:360*u(),speed:1.2*u(),down:.45*u(),height:10+30*u(),
   rpm:Math.round(5500+3000*u()),tilt:20*u(),tiltDir:360*u()}))
  const result=rigidBattle(cfg,seed,true)
- if(index===1){
+ if(index===11||index===19){
   assert.ok(result.events.some(e=>e[1]==='Post'))
   assert.ok(result.events.some(e=>e[1]==='Return'))
  }
+ if(index===19)assert.equal(result.finish,"Spin")
  for(let j=0;j<result.frames.length;j+=10){
   const [x,z,y]=result.frames.subarray(j,j+3)
-  assert.ok(Math.hypot(x,z)<.25&&y+ground(x,z)>=-1e-8)
+  const altitude=y+ground(x,z)
+  assert.ok(altitude>=-1e-8)
+  // The cover is open at the top. Only a genuine overhead exit can
+  // exceed this bound. A tray escape at floor level is still a failure.
+  if(Math.hypot(x,z)>=.25){
+   assert.ok([11,12].includes(index)&&altitude>.108)
+   assert.equal(result.reason,'Outside stadium')
+   assert.equal(result.finish,'Restart')
+  }
  }
 }
 console.log('Post rebound, finite lip and chamber floor regressions passed.')

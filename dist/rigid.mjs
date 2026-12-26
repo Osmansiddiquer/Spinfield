@@ -1,3 +1,4 @@
+import {rackPatch} from './rail.mjs'
 import {coverContact} from './cover.mjs'
 import {floorPatches,supportFloor,initRings} from './roll.mjs'
 // Player and Lab rigid-body solver. No time constant or prescribed return direction.
@@ -115,13 +116,18 @@ export function rackContact(s,nx,nz,distance,nose=false){
  const low=s.bit.id.startsWith('G')?.00035:.00395+base,high=.00965+base
  const wallX=s.x+distance*nx,wallZ=s.z+distance*nz
  const pitchY=ground(s.x,s.z)+s.y-ground(wallX,wallZ)+r*qy
- const lo=s.ny>0?max(low,(.0005-pitchY)/s.ny):low,hi=s.ny>0?min(high,(.0092-pitchY)/s.ny):high
+ const lo=s.ny>0?max(low,(.0005-pitchY)/s.ny):low,hi=s.ny>0?min(high,(.0092+arena.grip*.0015-pitchY)/s.ny):high
  const smooth=s.ny<=0||nose||(arena.infinity&&abs(wallX)<.002*arena.size)
  const overlap=smooth?0:max(0,hi-lo)
  // The leading end touches first. If parallel use the middle of the band.
  const h=overlap?(along>0?hi:along<0?lo:(lo+hi)/2):(low+high)/2
- const reach=r*k+h*along
- return {reach,overlap:overlap*s.ny,fraction:overlap/(high-low),
+ // The teeth are centered 1.13 mm inward of the backing in track().
+ // Their pitch line scales in the horizontal plane with the stadium.
+ const pitch=overlap?.00113*arena.size*hypot(nx,arena.aspect*nz):0
+ const reach=r*k+h*along+pitch
+ const tilt=hypot(s.nx,s.nz)
+ const bottom=min(-s.tip*tilt,(s.ny>0?low:high)*s.ny-r*tilt,(.010+base)*s.ny-(r+.001)*tilt)
+ return {reach,bottom,overlap:overlap*s.ny,fraction:overlap/(high-low),
   x:(h-s.height)*s.nx+r*qx,y:(h-s.height)*s.ny+r*qy,z:(h-s.height)*s.nz+r*qz}
 }
 const wall={}
@@ -152,47 +158,26 @@ export function railImpulse(s,t,events,nx,nz,patch,rack){
   events.push([t,'Dash',s.i,s.x,s.z]);s.ride=true
  }
 }
-// A raised bit does not imply that a leaning blade has cleared the rack.
-// Maximize outward reach on each ring subject to being below the crest.
-// An edge above the crest can land on the lip. Its reaction must then
-// include an upward component rather than teleporting it back inside.
 export function rackBody(s,nx,nz,distance,crest){
- const {nx:X,ny:Y,nz:Z,height:H}=s,along=X*nx+Z*nz
- const m=hypot(X,Z),k=sqrt(max(0,1-along*along))
  if(!s.rings||distance>.046)return null
- const limit=crest-(ground(s.x,s.z)+s.y)
- if(limit<-.05)return null
- let patch=null,best=distance
- for(const [h,r] of s.rings){
-  if(h<.013)continue // The gear band has its own mesh constraint.
-  if(h*along+r*k<=best||h*Y-r*m>limit)continue
-  let x=(nx-along*X)/(k||1),y=-along*Y/(k||1),z=(nz-along*Z)/(k||1)
-  let up=0
-  if(h*Y+r*y>limit&&m>1e-9){
-   // cos(angle) along the upward generator in the ring plane.
-   const c=max(-1,min(1,(limit-h*Y)/(m*r)))
-   const b=sqrt(max(0,1-c*c)),dir=nx*Z-nz*X>=0?1:-1
-   x=(-c*Y*X+b*dir*Z)/m;y=c*m;z=(-c*Y*Z-b*dir*X)/m
-   up=max(0,(-Y*along-Math.abs(nx*Z-nz*X)*c/max(b,1e-9))/(m*m))
-  }
-  const reach=h*along+r*(nx*x+nz*z)
-  if(reach<=best)continue
-  best=reach
-  const f=1/hypot(1,up)
-  patch={x:(h-H)*X+r*x,y:(h-H)*Y+r*y,z:(h-H)*Z+r*z,
-   ax:-nx*f,ay:up*f,az:-nz*f,depth:(reach-distance)*f,reach}
- }
- return patch
+ return rackPatch(s,nx,nz,distance,crest-ground(s.x,s.z)-s.y)
 }
-function blockRim(s,nx,nz,distance,radius){
+export function blockRim(s,nx,nz,distance,radius,t,events){
  const patch=rackBody(s,nx,nz,distance,rackCrest(radius))
  if(!patch)return false
- const {x,y,z,ax,ay,az,depth}=patch
+ const {x,y,z,ax,ay,az,depth,part}=patch
  const alt=ground(s.x,s.z)+s.y
  s.x+=ax*depth;s.z+=az*depth
  s.y=alt+ay*depth-ground(s.x,s.z)
- contact(wall,s,x,y,z)
- if(solve(wall,null,ax,ay,az,racks[arena.grip].bounce,.095))s.w+=impulse(wall)/s.I
+ const lower=part!=='blade',section=shape(s,lower)
+ contact(wall,s,x,y,z,section.w,section.I)
+ const first=t-(s.lastBodyRail??-1)>2*dt
+ const j=solveParts(wall,null,lower,false,ax,ay,az,first?racks[arena.grip].bounce:0,.095)
+ if(j){
+  applyImpulse(s,lower,impulse(wall),t)
+  if(first)events.push([t,'RimRail',s.i,part,j,wall.jy,depth])
+ }
+ s.lastBodyRail=t
  s.touched=true;s.onRail=false;s.ride=false;s.travel=0
  return true
 }

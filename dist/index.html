@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0b0d10"><title>Spinfield — Beyblade X simulator</title>
-<link rel="stylesheet" href="./style.css?live=6"><link rel="stylesheet" href="./friend.css?live=15"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23c0ff38' d='M5 24 30 4 48 5 25 20 48 20 20 45 2 45 26 27 3 27Z'/%3E%3C/svg%3E"></head>
+<link rel="stylesheet" href="./style.css?live=6"><link rel="stylesheet" href="./friend.css?live=17"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23c0ff38' d='M5 24 30 4 48 5 25 20 48 20 20 45 2 45 26 27 3 27Z'/%3E%3C/svg%3E"></head>
 <body class="player">
 <header><div class="brand"><svg viewBox="0 0 54 40" class="logo"><path d="M3 19 22 2H53L44 10H25L22 13H43L21 37H0L9 29H20L27 22H3Z"/><path d="M30 37 48 17H54L36 37Z"/></svg>SPINFIELD</div><span class="segments" id="playMode" role="group" aria-label="Simulator mode">
 <button aria-pressed="true" class="chosen" title="Play on a standard stadium">Player</button>
@@ -29,7 +29,7 @@
 <div id="gripbox" title="Switch grip to rerun this release with the same blade angles"><span>Rail grip</span><div class="segments" id="grip" aria-label="Rail grip"><button class="chosen" aria-pressed="true">Stock</button><button aria-pressed="false">High</button><button aria-pressed="false">Max</button></div></div>
 <button id="guideOpen" title="Beginner’s guide and tested matchups">Guide</button>
 <button id="batchOpen" title="Test sizes and slopes with random or fixed releases">Batch test</button>
-<select id="examples" aria-label="Example battles" title="Load a repeatable battle and replace current settings"><option value="" disabled selected>Examples</option><option value="rally">6× Spiral Rally</option><option value="clash">Infinite Dash</option><option value="grip">Rail grip test</option><option value="burst">Burst Finish</option><option value="dragonic">Dragonic Break</option></select>
+<select id="examples" aria-label="Example battles" title="Load a repeatable battle and replace current settings"><option value="" disabled selected>Examples</option><option value="history">Match history</option><option value="rally">6× Spiral Rally</option><option value="clash">Infinite Dash</option><option value="grip">Rail grip test</option><option value="burst">Burst Finish</option><option value="dragonic">Dragonic Break</option></select>
 <button id="notes" aria-label="Model notes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/></svg><span>Model notes</span></button>
 <button class="square" id="soundButton" aria-label="Audio settings" title="Audio settings" popovertarget="soundPanel">
  <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M15.7 8.4a5.2 5.2 0 0 1 0 7.2M18.7 5.5a9.4 9.4 0 0 1 0 13"/><path class="muted" d="m16 9 6 6m0-6-6 6"/></svg>
@@ -168,6 +168,7 @@
 </section>
 <div id="model">
 <h2>Model notes</h2>
+<p>Open <b>Examples → Match history</b> to reproduce friend games and export their inputs. Records marked unverified lack matching results. The rigid solver checks the rotating blade, ratchet and Disc Ball ring against a local rail face, bevel and cap. Contact dimensions are estimates.</p>
 <label class="rule"><input id="own" type="checkbox"> Use one-point Own Finish for no-contact exits</label><p id="runInfo" hidden></p>
 <p>Spinfield simulates a single round between two right-spin combinations. Use <b>Edit Bey</b> to choose a stock model or combine a blade, ratchet and bit. The last pair you applied is saved in this browser. Examples and the bundled batch studies use the original stock pair. Choose Current launch for tests using your own builds. Adjust each launch, then press <b>Space</b> to launch, pause or resume. <b>R</b> resets for a fresh release. Replay repeats the same motion. Drag the stadium to orbit, scroll to zoom, or click a top portrait to inspect it.</p>
 <h3>Infinite Dash</h3>
@@ -246,6 +247,6 @@
  <button id="cancelParts">Cancel</button><button id="applyParts">Apply both</button></div>
 </dialog>
 
-<script type="importmap">{"imports":{"./floor-points.mjs":"./floor-points.mjs?live=15","./playbook.mjs":"./playbook.mjs?live=3","./finish.mjs":"./finish.mjs?live=13","./sound.mjs":"./sound.mjs?live=11","./roll.mjs":"./roll.mjs?live=15","./cover.mjs":"./cover.mjs?live=14","./geometry.mjs":"./geometry.mjs?live=14","./catalog.mjs":"./catalog.mjs?live=11","./physics.mjs":"./physics.mjs?live=15","./rigid.mjs":"./rigid.mjs?live=15","./dynamics.mjs":"./dynamics.mjs?live=15","./cpu-data.mjs":"./cpu-data.mjs?live=14","./effects.mjs":"./effects.mjs?live=3"}}</script>
-<script type="module" src="./app.mjs?live=16"></script>
+<script type="importmap">{"imports":{"./rail.mjs":"./rail.mjs?live=17","./records.mjs":"./records.mjs?live=17","./floor-points.mjs":"./floor-points.mjs?live=15","./playbook.mjs":"./playbook.mjs?live=3","./finish.mjs":"./finish.mjs?live=13","./sound.mjs":"./sound.mjs?live=11","./roll.mjs":"./roll.mjs?live=17","./cover.mjs":"./cover.mjs?live=14","./geometry.mjs":"./geometry.mjs?live=17","./catalog.mjs":"./catalog.mjs?live=11","./physics.mjs":"./physics.mjs?live=17","./rigid.mjs":"./rigid.mjs?live=17","./dynamics.mjs":"./dynamics.mjs?live=15","./cpu-data.mjs":"./cpu-data.mjs?live=14","./effects.mjs":"./effects.mjs?live=3"}}</script>
+<script type="module" src="./app.mjs?live=17"></script>
 </body></html>

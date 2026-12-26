@@ -8,12 +8,24 @@ import {handleRooms} from './api.mjs'
 
 export function localDB(){
   const db = new DatabaseSync(':memory:')
-  db.exec(readFileSync(new URL('./0000_rooms.sql',import.meta.url),'utf8'))
-  return {db,DB:{prepare(sql){
+  for(const migration of ['0000_rooms.sql','0001_games.sql'])
+    db.exec(readFileSync(new URL('./'+migration,import.meta.url),'utf8'))
+  return {db,DB:{
+    async batch(queries){
+      db.exec('BEGIN')
+      try{
+        const results=queries.map(q=>q.execute())
+        db.exec('COMMIT')
+        return results
+      }catch(e){db.exec('ROLLBACK');throw e}
+    },
+    prepare(sql){
     const stmt = db.prepare(sql)
     return {bind(...args){
       return {
-        async run(){ return {meta:stmt.run(...args)} },
+        execute(){ return {meta:stmt.run(...args)} },
+        async run(){ return this.execute() },
+        async all(){ return {results:stmt.all(...args)} },
         async first(){ return stmt.get(...args) }
       }
     }}

@@ -75,7 +75,7 @@ for(const inf of [false,true]){
  assert.ok(coverContact(flight,.1,[]))
  assert.equal(flight.out,'Outside')
  // A genuinely large lean has to ride the rim and can recover in play.
- const s=top({})
+ const s=top({speed:.55})
  let first=0,lowered=false
  for(let i=1;i<=12000&&!s.out;i++){
   move(s,i*dt,[]);stepLock(s,i*dt,[])

@@ -480,12 +480,13 @@ function boundary(s,t,events,resolveWall=null){
  let norm=hypot(nx,nz/A);nx/=norm;nz/=A*norm
  let penetration=(r-wall)*S/norm+gear
  // Project the tilted gear onto the same stadium geometry.
- let patch
+ let patch,crest
  if(resolveWall){
   const distance=gear-penetration
   if(distance<=.046){
    const radius=hypot(X+nx*distance/S,Z+nz*distance/(S*A))
-   if(resolveWall.blockRim(s,nx,nz,distance,radius))return
+   crest=rackCrest(radius)
+   if(resolveWall.blockRim(s,nx,nz,distance,radius,t,events))return
   }
   if(penetration<-.012){s.onRail=false;s.travel=0;return}
   patch=resolveWall.patch(s,nx,nz,gear-penetration,nose)
@@ -497,6 +498,12 @@ function boundary(s,t,events,resolveWall=null){
   const u=wall-r
   const radius=nose?hypot(path.half,path.lip):arc?hypot(X+nx*norm*u,Z+nz*norm*A*u):rail
   if(admit(s,inf?end:1,v,t,events,radius)&&passage(s,t,events))return
+ }
+ // A trajectory above every part of the rail can enter a pocket or
+ // reach the cover. Do not bounce it off an infinitely tall gear wall.
+ if(resolveWall&&!patch.overlap&&ground(s.x,s.z)+s.y+patch.bottom>crest){
+  s.onRail=false;s.travel=0;s.ride=false
+  return
  }
  if(penetration>0&&s.y<=.010)s.touched=true
  if(penetration>0){

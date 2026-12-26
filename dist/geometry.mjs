@@ -1,3 +1,4 @@
+import {disk} from './rail.mjs'
 import {coverTransform} from './cover.mjs'
 import {frontWall} from './finish.mjs'
 import * as T from './three.module.min.js'
@@ -112,7 +113,13 @@ function lowerAssembly(ratchet,bit,s){
   const y=9.65+base
   poly(f,[[shoulder-.55,-.86],[gear+.33,-.56],[gear+.33,.56],[shoulder-.55,.86]],lower,y-lower,plastic,.11)
  }
- if(b.id==='DB')radial(bit,[[6,7.2],[11.6,6.4],[12,6.9],[12,8.2],[6.3,9.7]],plastic)
+ if(b.id==='DB'){
+  radial(bit,[...disk,disk[0]].map(([r,h])=>[r*1000,h*1000]),plastic)
+  for(let i=0;i<4;i++){
+   const f=group(bit);f.rotation.y=i*PI/2
+   box(f,plastic,9,10.9,0,3.4,1.45,2.2)
+  }
+ }
  ring(bit,cap,gear+.76,10+base,.38)
  cyl(bit,cap,3.45,3.3,15+base,7.4)
  cyl(bit,plastic,s.resistance<.8?3.62:4.16,3.62,14+base,3.2)
@@ -537,7 +544,7 @@ export function spinning(i,s=specs[i]){
  let r=s.r*1000-.46
  const offset=s.offset*1000
  radial(g,[[s.tip*1000,0],[s.gear*1000,4],[s.gear*1000,10+s.bit.lift]],lower,48)
- if(s.bit.id==='DB')ring(g,lower,11,7,1)
+ if(s.bit.id==='DB')ring(g,lower,11.2,10.9,.8)
  radial(g,[[6,10+s.bit.lift],[15,14+s.bit.lift],[17,18+offset]],hub,48)
  let rotor=group(g);rotor.position.y=offset
  let parts=[

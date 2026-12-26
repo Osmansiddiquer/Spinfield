@@ -19,7 +19,19 @@ Each decisive game counts as one win regardless of finish type. Six wins take th
 
 GitHub Pages serves the Player interface. The Spinfield Lab server stores two seats, selected builds, current releases and the score. It withholds the other launch until both players commit. Both browsers then receive the releases and a common seed to simulate the battle live. The interface hides the opposing settings. If the two winner reports disagree, the game repeats without a point. This is for friendly games and relies on both players reporting the result.
 
-Run `node --test rooms/test.mjs` with Node 22.13+ for room tests. For local development, serve the files in `dist/` and route `/api/*` on the same origin to `node rooms/dev.mjs` on port 9797. The deployed Worker uses `handleRooms` from `rooms/api.mjs` and a D1 binding named `DB` with the migration in `rooms/0000_rooms.sql`.
+Changing your Bey clears the other player's Ready status. Selecting the same Bey keeps it. A delayed Ready click for the previous matchup is rejected. After the three-second finish, Friend shows a slow-motion replay from a second camera. Choose **Skip replay**, Space or Escape to skip on your screen. In CPU and local 2P, choose **Replay** after the finish. The replay reads recorded positions and cannot score again.
+
+### Match history and data
+
+Spinfield saves each online attempt when both launches lock. The archive contains the stadium, builds, both full release configurations, seed, solver version, start time and outcome. A game can remain unconfirmed if a browser disconnects. The archive outlives the room and excludes the invitation and seat credentials. Local 2P and CPU matches stay on the device.
+
+After the series ends, choose **Lab** on the score bar or **Friend → Past series in Lab**. If you stop early, use **Leave series** before closing the tab. The browser remembers up to 50 review links. Keep them private. Anyone with a review link can see both launches. Games played before recording began cannot be recovered from a score.
+
+In the Lab choose **Examples → Match history**. **Replay** runs the original Player rules and seed. Open **Model notes** to see whether the winner, finish and exact solver tick match. **Load settings** copies the releases into the editable Lab. **Save JSON** exports the series without access codes. Use **Import JSON** to open it on another device.
+
+Run `node tools/analyze-games.mjs series.json > games.jsonl` for one row per reproducible game with both launches, impacts, self-exits, gear engagements, dashes and body contacts. The winner field uses 0 for P1, 1 for P2 and −1 for draws and restarts. The tool skips unverified results and reports them on standard error. Solver changes can alter a trajectory, so keep the matching code revision with any dataset.
+
+Run `node --test rooms/test.mjs` with Node 22.13+ for room tests. For local development, serve the files in `dist/` and route `/api/*` on the same origin to `node rooms/dev.mjs` on port 9797. The deployed Worker uses `handleRooms` from `rooms/api.mjs` and a D1 binding named `DB` with the migrations in `rooms/0000_rooms.sql` and `rooms/0001_games.sql`, applied in order.
 
 ## Petal Flat · Lab prototype
 
@@ -57,6 +69,8 @@ The Lab scales the clear guard, end panels and launch opening with the stadium d
 ### Spin, recovery and escape
 
 A Spin finish requires the original direction of rotation to reach zero, following [Takara Tomy's rules](https://beyblade.takaratomy.co.jp/beyblade-x/_image/regulation_en.pdf). The first solver step that reaches or crosses zero records the stop. A lean of 48° or even a scrape along the bowl can now lead to a recovery. The rigid solver checks support at the bit, gear, ratchet, blade and cap. It applies the floor impulse at the contact point, so normal force and sliding friction can change the tilt and spin. After a stop the body can continue rocking with its remaining transverse angular velocity.
+
+The rack has a vertical face, a bevel and a top surface. Rail contact uses the rotating blade and ratchet hulls and the Disc Ball skirt. A skirt impact can lift a Bey without a gear engagement. The ring dimensions and bevel are estimates. A Bey clearing the rack can still strike the outer cover. Run `node tools/test-rail.mjs` to check contact selection, clearance, energy and finish replay timing in both stadiums.
 
 The model checks the low side of the blade against the rail and uses the tilted crown normal when another top lands on it. It also checks the stadium shroud and circular launch lip. A Bey that clears the opening can fall back into play. Spinfield calls a no-point restart when an airborne Bey clears the outer guard outside the pockets. This is an automatic approximation of a judge's decision.
 
