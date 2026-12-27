@@ -1,7 +1,11 @@
+import {gameHistory} from './history.mjs?live=17'
+import {reproduce} from './records.mjs'
+import {highlight,broadcast} from './highlight.mjs?live=17'
+import {initFriend} from './friend.mjs?live=17'
 import {rollPose,rimHeight} from './roll.mjs'
 import {finishSeconds,frameTime} from './physics.mjs'
 import {rigidBattle} from './rigid.mjs'
-import {randomPair,planLaunch,readLaunch} from './opponent.mjs'
+import {randomPair,planLaunch,readLaunch} from './opponent.mjs?live=14'
 import {battleSound} from './sound.mjs'
 import {editor,savedPair} from './editor.mjs'
 import {defaults as stockKeys,resolve} from './catalog.mjs'
@@ -19,7 +23,8 @@ const {sin,cos,min,max,hypot,PI}=Math,clamp=(x,l=0,h=1)=>min(h,max(l,x)), mix=(a
 let renderer
 try{renderer=new T.WebGLRenderer({canvas:$('#scene'),antialias:true,alpha:true})}
 catch(e){$('#loading').textContent='Enable WebGL 2 to display the stadium.';throw e}
-let bout=null,playing=false,now=0,rate=.5,mode=0,zoom=1,angle=0,pitch=.935,last=0,trails=false,draw=true,inspecting=-1
+let friend
+let bout=null,playing=false,now=0,rate=.5,mode=0,zoom=1,angle=0,pitch=.935,last=0,trails=true,draw=true,inspecting=-1
 function slider(s){s.style.setProperty('--p',100*(+s.value-s.min)/(s.max-s.min)+'%')}
 const audio=battleSound(area,cam,slider)
 let placing=false, before=null
@@ -123,7 +128,7 @@ function usePair(keys){
  draw=true
 }
 const openEditor=editor(renderer,selectBeys,()=>{draw=true})
-panes.forEach((p,i)=>p.querySelector('.editBuild').onclick=()=>{if(playing)toggle();openEditor(i,specs,simple)})
+panes.forEach((p,i)=>p.querySelector('.editBuild').onclick=()=>{if(friend?.locked||friend?.hidden(i))return;if(playing)toggle();openEditor(i,specs,simple)})
 let endRound=null
 let demo=false,looping=false
 const loop=$('#loop')
@@ -136,7 +141,7 @@ function rememberPositions(){
 function resizedPositions(){
  const {size:S,aspect:A}=arena
  let target=anchors.map(([x,z])=>[Math.round(x*S),Math.round(z*S*A)])
- if(!cpu&&hypot(target[0][0]-target[1][0],target[0][1]-target[1][1])<58){
+ if(!cpu&&!friend?.active&&hypot(target[0][0]-target[1][0],target[0][1]-target[1][1])<58){
   // Give the top nearer the center room by shifting it toward the center
   // or continuing past it. Keep both launches within the bowl.
   let i=hypot(...target[0])>=hypot(...target[1])?0:1
@@ -281,7 +286,7 @@ function example(choice){
  if(dragon||grip||dual)$('#trail').click()
  demo=true;looping=dual;toggle(dual?dashPreset.seed:grip?1788458060:dragon?18:7)
 }
-$('#examples').onchange=e=>{let choice=e.target.value;e.target.value='';if(choice==='rally'){if(placing)edit();loadOrbit(5)}else if(choice)example(choice)}
+$('#examples').onchange=e=>{let choice=e.target.value;e.target.value='';if(choice==='history'){if(placing)edit();if(playing)toggle();showGames();return}if(choice==='rally'){if(placing)edit();loadOrbit(5)}else if(choice)example(choice)}
 function setSpeedScale(){
  let fastest=0
  for(let k=7;k<bout.frames.length;k+=10)fastest=max(fastest,hypot(bout.frames[k],bout.frames[k+1]))
@@ -347,6 +352,7 @@ const pulse=new T.Mesh(new T.RingGeometry(.95,1,80),new T.MeshBasicMaterial({col
 pulse.rotation.x=-PI/2;scene.add(pulse)
 const launchIcon=launch.querySelector('svg').innerHTML
 function playerField(){
+ replayButton.hidden=playing||placing||friend?.active||!bout||bout.finish==='Restart'
  $('#scrub').hidden=true;$('#dropLabel').hidden=true
  launch.disabled=playing
  launch.querySelector('span').textContent=playing?'Battling':bout?.finish==='Restart'?'Retry':'Launch'
@@ -364,10 +370,12 @@ for(const p of panes)p.querySelector('.setup').addEventListener('input',()=>{
  if(bout?.advanceTo&&!playing)reset()
 })
 function launchRound(){
+ if(replay)return stopReplay()
  if(playing)return
  if(placing){edit();return}
- if(bout)reset()
  if(navigator.userActivation?.isActive)audio.unlock()
+ if(friend?.active)return friend.lock()
+ if(bout)reset()
  const config=getConfig()
  if(cpu){
   // Only check the current slot for overlap. Never copy the CPU plan into P2 controls.
@@ -375,7 +383,11 @@ function launchRound(){
   config[1]=planLaunch({keys:keysNow(),infinity:arena.infinity,previous:lastRead,
    level:$('#difficulty').selectedIndex,left:{x,z},replies}).launch
  }
- bout=startBattle(config,crypto.getRandomValues(new Uint32Array(1))[0])
+ beginBattle(config,crypto.getRandomValues(new Uint32Array(1))[0])
+}
+function beginBattle(config,seed){
+ bout=startBattle(config,seed)
+ bout.releaseHeight=max(...config.map(c=>c.height))
  if(cpu)recordOpening(config[0])
  bout.bits=specs.map(s=>s.bit.id)
  bout.rpmScale=playerMaxRPM
@@ -383,7 +395,36 @@ function launchRound(){
  now=0;playing=true;last=performance.now()
  field()
 }
+// The live result and its frames stay immutable during an instant replay.
+let replay=null
+const replayButton=document.createElement('button')
+replayButton.id='instantReplay';replayButton.hidden=true
+replayButton.textContent='↻ Replay'
+$('#arena').append(replayButton)
+replayButton.onclick=()=>startReplay(false)
+function startReplay(online){
+ if(!bout||!Number.isFinite(bout.t)||bout.finish==='Restart'||replay)return
+ replay={...highlight(bout),online}
+ now=replay.start;playing=true;last=performance.now()
+ document.body.classList.add('replaying')
+ field()
+ $('#state').textContent='REPLAY'
+ launch.disabled=false;launch.querySelector('span').textContent='Skip replay'
+}
+function stopReplay(){
+ if(!replay)return
+ const {online}=replay
+ replay=null;document.body.classList.remove('replaying')
+ now=duration();playing=false;field()
+ if(online&&friend?.active)friend.finished(bout)
+}
 function stepBattle(ms){
+ if(replay){
+  now=Math.min(replay.end,now+Math.max(0,ms-last)*.001*replay.rate(now))
+  draw=true
+  if(now>=replay.end)stopReplay()
+  return
+ }
  const first=bout.events.length,frame=bout.frames.length
  const elapsed=max(0,(ms-last)/1000)
  bout.advanceTo(now+elapsed*rate)
@@ -403,7 +444,9 @@ function stepBattle(ms){
  }
  if(now>=duration()){
   if(cpu&&bout.finish==='Restart')forgetRound()
+  if(friend?.active&&bout.finish!=='Restart')return startReplay(true)
   now=duration();playing=false;field()
+  if(friend?.active)friend.finished(bout)
  }
 }
 const field=()=>{
@@ -452,10 +495,11 @@ $('#trail').onclick=()=>{trails=!trails;$('#trail').setAttribute('aria-pressed',
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
 if(!document.fullscreenEnabled)$('#full').hidden=true
 window.addEventListener('keydown',e=>{
- if(dialog.open||$("#workshop").open||e.repeat)return
+ if(dialog.open||$("#gameHistory[open]")||$("#workshop").open||e.repeat||$("#friendDialog[open]")||e.target.closest("#friendBar"))return
+ if(replay&&['Escape','Space'].includes(e.code)){e.preventDefault();stopReplay();return}
  if(e.target.closest('#soundPanel,#soundButton')||e.code==='Space'&&e.target.closest('#playMode,#matchControls,select'))return
  if(e.code==='Escape'&&placing)edit();if(e.code==='Space'){e.preventDefault();toggle()}
- if(e.code==='KeyR')reset()
+ if(e.code==='KeyR'&&!friend?.locked)reset()
 })
 function quietPage(){
  if(playing&&!simple)toggle()
@@ -541,9 +585,11 @@ function open(i=-1){
   }
   if(bout.rigid){
    report.unshift('Rigid body · Lab')
+   if(bout.archiveNote)report.unshift(bout.archiveNote)
    for(const [t,event,i,time,c] of bout.events){
     if(t>now)break
     if(event==='Rail'&&c&&time<=now)report.push(time.toFixed(5)+' s   P'+(i+1)+' rail · '+degrees(c.tilt).toFixed(1)+'° toward line · '+(1000*c.overlap).toFixed(2)+' mm overlap · '+c.slip.toFixed(2)+' m/s slip')
+    if(event==='RimRail')report.push(t.toFixed(5)+' s   P'+(i+1)+' '+time+' on rail · '+(c*1000).toFixed(2)+' mN·s')
     if(event==='Post'||event==='Return')report.push(t.toFixed(5)+' s   P'+(i+1)+(event==='Post'?' hit the side post':' returned to the bowl'))
    }
   }
@@ -562,7 +608,7 @@ function sample(i,t){
  if(t>=bout.t&&bout.finishes?.[i]==='Spin')return rollPose(bout,i,specs[i],t-bout.t)
  if(t>bout.t&&i===bout.winner&&bout.survivor)return winnerPose(bout,t-bout.t)
  // At the live edge the next sample does not exist yet.
- if(bout.currentPose&&t===now)return bout.currentPose(i)
+ if(!replay&&bout.currentPose&&t===now)return bout.currentPose(i)
  if(bout.advanceTo&&t*fps>=bout.frames.length/20-1){
   const start=bout.frames.length-20+i*stride
   return bout.frames.slice(start,start+stride)
@@ -572,7 +618,7 @@ function sample(i,t){
 }
 const up=new T.Vector3(0,1,0)
 function update(i){
- const conceal=cpu&&i===1&&!bout
+ const conceal=!bout&&(cpu&&i===1||friend?.hidden(i))
  shadows[i].visible=!conceal
  if(conceal){
   tops[i].visible=spins[i].visible=marks[i].visible=halos[i].visible=false
@@ -633,12 +679,12 @@ function update(i){
  g.quaternion.setFromUnitVectors(up,new T.Vector3(nx,cos(len),nz))
  g.rotateY(-p)
  const inBowl=!!bout&&(!end||continuing||stopped)
- const clearance=inBowl?(bout.rigid?h:max(h,rimHeight(specs[i],x,z,u,v))):max(0,h)+max(0,.024*sin(len)-.020*cos(len))
+ const clearance=inBowl?(bout.rigid?h:max(h,rimHeight(specs[i],x,z,u,v,p))):max(0,h)+max(0,.024*sin(len)-.020*cos(len))
  g.position.set(x*1000,(y+clearance)*1000,z*1000)
  const halo=halos[i];halo.visible=arena.size>1&&mode!==2&&!placing&&!fall
  halo.scale.setScalar(25+arena.size*5);halo.position.copy(g.position);halo.position.y+=23;halo.rotation.x=-PI/2
  const visualSpin=continuing||stopped?w:w*(1-progress**3)
- let spin=spins[i];spin.visible=playing&&visualSpin*(end?1:rate)>190&&!fall
+ let spin=spins[i];spin.visible=playing&&visualSpin*(replay?replay.rate(now):end?1:rate)>190&&!fall
  g.visible=!spin.visible;spin.position.copy(g.position);spin.quaternion.copy(g.quaternion)
  sh.position.set(x*1000,.58,z*1000)
  let attr=sh.geometry.attributes.position
@@ -692,7 +738,7 @@ function render(){
  const target=new T.Vector3(0,29+17*(arena.depth-1),(arena.infinity?6:20)*arena.size)
  let d=max(535*H/W,arena.infinity?(mode===1?683:604):(mode===1?513:464))*1.867*arena.size
  // Widen and raise the frame for the drop, then ease back to the bowl.
- const release=cpu?pos[0].height:Math.max(...pos.map(c=>c.height))
+ const release=friend?.active?(bout?.releaseHeight??pos[friend.seat].height):cpu?pos[0].height:Math.max(...pos.map(c=>c.height))
  if(!placing&&mode!==2&&release>100){
   const time=Math.sqrt(2*release/9810)
   const x=clamp((now-time+.1)/.52),blend=1-x*x*(3-2*x)
@@ -700,14 +746,15 @@ function render(){
   target.y+=lift*.46
   d+=lift*(.93+Math.cos(pitch)*.65)
  }
- if(mode===2&&(bout||!cpu)){
+ if(mode===2&&(bout||!cpu&&!friend?.active)){
   const a=tops[0].position,b=tops[1].position
   target.lerpVectors(a,b,.5);target.y+=13;d=max(300,(a.distanceTo(b)+121)*2.15*max(1,H/W))
  }
  if(mode===0&&Math.abs(sin(angle*2))>.001)d*=1+.21*Math.abs(sin(angle*2))
  cam.position.set(sin(angle)*cos(pitch),sin(pitch),cos(angle)*cos(pitch)).multiplyScalar(d/zoom).add(target)
+ if(replay)broadcast(replay,bout,now,cam,target,tops,W/H)
  cam.aspect=W/H;cam.updateProjectionMatrix();cam.lookAt(target)
- let cache=mode!==2&&pitch>.83
+ let cache=!replay&&mode!==2&&pitch>.83
  backdrop.hidden=!cache
  if(cache){
   let key=[target.y,d,arena.infinity,arena.size,arena.grade,arena.center,W,H,ratio,angle,pitch,zoom,mode].join(',')
@@ -732,7 +779,7 @@ function render(){
    const rule=score(bout)
    const who=j=>cpu&&j===1?'CPU':'P'+(j+1)
    const how=bout.selfExit?who(1-i)+' self-exit ('+rule.finish+')':rule.finish+' finish'
-   result=bout.finish==='Restart'?bout.reason+' · No points':i<0?'Draw':who(i)+' wins · '+how+'  +'+rule.points
+   result=bout.finish==='Restart'?bout.reason+' · No points':i<0?'Draw':who(i)+' wins · '+how+(friend?.active?'':'  +'+rule.points)
   }
   msg.classList.remove('dual')
   msg.classList.toggle('burst',!!result&&bout.finish==='Burst')
@@ -747,7 +794,7 @@ function render(){
  if(now>=bout.t){
   let i=bout.winner;tone=colors[i]||tone
   const {rule,label}=decision(bout)
-  feedback=i<0?'Draw':specs[i].name+' · '+(bout.selfExit?(rule.finish==='Own'?'Own finish':'Wins'):label)+'  +'+rule.points
+  feedback=bout.finish==='Restart'?bout.reason+' · Restart':i<0?'Draw':specs[i].name+' · '+(bout.selfExit?(rule.finish==='Own'?'Own finish':'Wins'):label)+'  +'+rule.points
   if(bout.selfExit)feedback+='\nP'+(2-i)+' · '+label
   if(!bout.selfExit&&!special){
    const extra=bout.actions.filter(e=>e[0]<=now&&hardHit(e)&&!e[8]).length
@@ -781,7 +828,7 @@ function tick(ms){
  if(playing&&simple)stepBattle(ms)
  else if(playing){now=min(duration(),frameTime(now,max(0,(ms-last)/1000),rate,bout.t));draw=true;if(now>=bout.t)$('#state').textContent='FINISH';if(now>=playLength()){if(looping)now=0;else{playing=false;field()}}}
  last=ms
- if(draw){render();audio.update({bout,now,playing,rate,placing});draw=false}
+ if(draw){render();audio.update({bout,now:replay?duration():now,playing:playing&&!replay,rate,placing});draw=false}
  requestAnimationFrame(tick)
 }
 new ResizeObserver(()=>draw=true).observe(area);window.onresize=()=>draw=true
@@ -798,7 +845,7 @@ function place(i,x,z){
  z=max(z,-limit);if(inf)z=min(z,limit)
  x*=S;z*=S*A
  let b=pos[1-i];x=Math.round(x);z=Math.round(z)
- if(cpu||hypot(x-b.x,z-b.z)>=58){pos[i].x=x;pos[i].z=z}
+ if(cpu||friend?.active||hypot(x-b.x,z-b.z)>=58){pos[i].x=x;pos[i].z=z}
 }
 function showHeight(){
  const heights=pos.map(p=>heightLabel(p.height))
@@ -821,6 +868,7 @@ function sync(){
  draw=true
 }
 function edit(){
+ if(friend?.locked)return
  if(bout?.advanceTo&&!playing)reset()
  placing=!placing;$('#stadia').disabled=placing;for(let el of [scale,grade,center,bounce,friction,solver,$('#compare'),$('#stock'),$('#floorOpen'),$('#batchOpen'),$('#guideOpen')])el.disabled=placing;document.body.classList.toggle('placing',placing);showControls()
  if(placing){before=[mode,pitch,angle,zoom];mode=1;pitch=1.5707;angle=0;zoom=1;sync()}
@@ -831,13 +879,14 @@ function edit(){
  $('#reset').title=placing?'Restore both release settings':'Reset battle (R)'
  $('#reset').setAttribute('aria-label',$('#reset').title)
  launch.querySelector('span').textContent=placing?'Done':'Launch'
+ friend?.sync()
  draw=true
 }
 function guides(){
  const W=area.clientWidth,H=area.clientHeight
  map.width=W*2;map.height=H*2;const c=map.getContext('2d');c.scale(2,2)
  handles=pos.map((p,i)=>{
-  if(cpu&&i===1)return null
+  if(cpu&&i===1||friend?.hidden(i))return null
   let center=tops[i].localToWorld(new T.Vector3(0,24,0)).project(cam)
   let x=(center.x+1)*W/2,z=(1-center.y)*H/2,r=max(18,H*.059/arena.size),a=p.bearing*PI/180
   let l=r+min(H,W)*(.072+.049*p.speed),ex=x+l*sin(a),ez=z-l*cos(a)
@@ -863,7 +912,7 @@ function coords(e){let r=map.getBoundingClientRect();return [e.clientX-r.left,e.
 map.onpointerdown=e=>{
  let [x,z]=coords(e)
  for(let key of ['tilt','position','aim'])for(let [i,h] of handles.entries()){
-  if(cpu&&i===1)continue
+  if(cpu&&i===1||friend?.hidden(i))continue
   const [hx,hz,hit]=key==='tilt'?[h.tx,h.tz,11]:key==='aim'?[h.ex,h.ez,17]:[h.x,h.z,h.r+2]
   if(hypot(x-hx,z-hz)<hit){
    action={i,key,dx:x-h.x,dz:z-h.z};map.setPointerCapture(e.pointerId);e.stopPropagation();return
@@ -891,7 +940,7 @@ const batchActions={
   lining=setup.lining??100;insertWidth=setup.width??100;pattern=setup.pattern??0;depthPct=setup.relief??4;scale.value=row.size;grade.value=row.grade;center.value=setup.center??stockCenter;bounce.value=setup.bounce??15;friction.value=setup.friction??100
   $('#stadia').value=setup.inf?'bx46':'bx10'
   setGrip(setup.grip);changeStadium()
-  const cfg=releaseFor({...setup,vary:replay&&setup.vary},row.size,row.seed)
+  const cfg=setup.recorded?setup.cfg:releaseFor({...setup,vary:replay&&setup.vary},row.size,row.seed)
   usePair(cfg.map((p,i)=>p.build||stockKeys[i]))
   cfg.forEach(({rpm,tilt,build,...location},i)=>{
    Object.assign(pos[i],location,{autoHeight:!!location.autoHeight})
@@ -929,7 +978,7 @@ function modeView(){
  })
 }
 function switchMode(next){
- if(next===simple||playing&&simple)return
+ if(next===simple||playing&&simple||friend?.active)return
  if(placing)edit()
  if(cpu)setCPU(false)
  modeSetups.set(simple,{...arena,inf:arena.infinity,cfg:getConfig()})
@@ -958,30 +1007,34 @@ cpuPanel.innerHTML=`<label for="difficulty">CPU level</label>
 panes[1].append(cpuPanel)
 let cpu=false,lastRead=null
 const keysNow=()=>specs.map(s=>s.key)
-let analysisWorker=null,replies=[]
+let analysisWorker=null,replies=[],lastOpening=null
 function forgetRound(){
  analysisWorker?.terminate()
  analysisWorker=null
  lastRead=null
+ lastOpening=null
  replies=[]
 }
 function recordOpening(left){
+ const earlier=lastOpening
  forgetRound()
+ lastOpening={...left}
  lastRead=readLaunch(left,arena.infinity)
  if($('#difficulty').selectedIndex!==2||typeof Worker==='undefined')return
  // Search for replies for the following round only.
  let worker
- try{worker=new Worker(new URL('./counter.mjs?live=13',import.meta.url),{type:'module'})}
- catch{return} // Keep the guide policy if this browser blocks workers.
+ try{worker=new Worker(new URL('./counter.mjs?live=17',import.meta.url),{type:'module'})}
+ catch{return} // Keep the trained policy if this browser blocks workers.
  analysisWorker=worker
  worker.onmessage=e=>{if(analysisWorker===worker)replies=e.data}
  worker.onerror=()=>{worker.terminate();if(analysisWorker===worker)analysisWorker=null}
- worker.postMessage({keys:keysNow(),infinity:arena.infinity,previous:lastRead,left})
+ worker.postMessage({keys:keysNow(),infinity:arena.infinity,previous:lastRead,left,earlier})
 }
 function showControls(){
  const locked=placing||playing
  for(const button of all('#matchControls button'))button.disabled=locked
  cpuPanel.hidden=!cpu||playing
+ friend?.sync()
 }
 function setCPU(on){
  if(cpu===on||placing||playing)return
@@ -997,6 +1050,7 @@ function setCPU(on){
  showControls();draw=true
 }
 function selectBeys(keys){
+ if(friend?.active)return friend.pick(keys)
  forgetRound()
  usePair(keys)
  reset()
@@ -1008,6 +1062,36 @@ showControls()
 
 rememberPositions();displayShape();sync()
 $('#loading').remove();launch.disabled=false;requestAnimationFrame(tick)
+friend=initFriend({
+ api:location.hostname.endsWith('.github.io')?'https://spinfield-x-lab-74.prosperouscello32.chatgpt.site':location.origin,
+ getConfig,keys:keysNow,pair:usePair,reset,
+ stadium:()=>$('#stadia').value,
+ busy:()=>placing||playing,
+ enter(stadium,saved){
+  setCPU(false);forgetRound();reset()
+  if($('#stadia').value!==stadium){$('#stadia').value=stadium;changeStadium()}
+  // A tab reload can rejoin an already locked launch. Restore only our own controls.
+  if(saved){
+   const {rpm,tilt,build,...location}=saved,i=friend.seat
+   Object.assign(pos[i],location)
+   const slider=panes[i].querySelectorAll('.setup input[type=range]')[1]
+   panes[i].setRPM(rpm);slider.value=tilt;slider.oninput()
+   rememberPositions();sync()
+  }
+ },
+ start(config,seed){
+  reset()
+  usePair(config.map(c=>c.build))
+  beginBattle(config,seed)
+ },
+ exit(){
+  if(replay)stopReplay()
+  playing=false
+  if(placing)edit()
+  if(hypot(pos[0].x-pos[1].x,pos[0].z-pos[1].z)<58){restorePoints();rememberPositions();sync()}
+  reset()
+ }
+})
 if(['#burst','#dragonic','#grip','#clash'].includes(location.hash))example(location.hash.slice(1))
 if(['#infinity-large','#xtreme-large'].includes(location.hash)){
  $('#stadia').value=location.hash==='#infinity-large'?'bx46':'bx10';scale.value=4;changeStadium()
@@ -1086,3 +1170,17 @@ if(['#orbit-fast','#spiral'].includes(location.hash))loadOrbit(3)
 if(location.hash==='#deep-smooth')loadOrbit(1)
 if(location.hash==='#orbit-stock')loadOrbit(0)
 if(location.hash==='#floor')$('#floorOpen').click()
+
+// Reproduce with the original Player release checks and exact stored inputs.
+// Editable Lab controls are populated independently of the solver call.
+const showGames=gameHistory((game,watch)=>{
+ solver.value='rigid'
+ const setup={inf:game.stadium==='bx46',grip:0,grade:1,size:1,recorded:true,cfg:game.config}
+ batchActions.load(setup,setup,false)
+ if(!watch)return
+ const {round,verified}=reproduce(game)
+ bout=round;bout.seed=game.seed;bout.bits=specs.map(s=>s.bit.id);bout.rpmScale=maxLaunchRPM
+ bout.archiveNote='Attempt '+game.attempt+' · '+game.engine+' · '+(verified?'Winner, finish and duration match':'Result differs or was never confirmed')
+ indexLocks();toggle()
+ $('#state').textContent=verified?'REPLAY':'UNVERIFIED'
+})

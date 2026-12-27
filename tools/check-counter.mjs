@@ -10,7 +10,7 @@ if(isMainThread){
   worker.on('message',([k,...pts])=>pts.forEach((p,j)=>scores[k][j]+=p))
   worker.on('error',fail);worker.on('exit',code=>code?fail(Error(String(code))):ok())
  })))
- console.log('Rows Xtreme / Infinity. Points (draw = 0.5) in 96 rounds each, random / guide / guide + search',scores)
+ console.log('Rows Xtreme / Infinity. Points (draw = 0.5) in 96 rounds each, random / trained / trained + search',scores)
 }else{
  for(let n=workerData;n<96;n+=6){
   const infinity=n%2===1

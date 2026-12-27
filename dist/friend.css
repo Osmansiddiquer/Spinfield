@@ -1,0 +1,72 @@
+/* Online friend series */
+#friendDialog{width:min(440px,94vw);padding:clamp(18px,5vw,30px)}
+#friendDialog small{font:700 12px Barlow;letter-spacing:1.7px;color:var(--lime)}
+#friendTitle{margin:8px 0 14px;font:italic 900 34px/1 Race;text-transform:uppercase}
+#friendDialog p{margin:10px 0;font-size:16px}
+#friendDialog label{display:block;margin:20px 0 7px}
+#friendDialog :is(input,select){display:block;width:100%;min-width:0;background:#0c1017;color:white;padding:11px;border:1px solid #ffffff38;border-radius:8px;font:600 16px Barlow}
+#friendNotice:empty{display:none}
+#friendNotice{color:#e0e8f3}
+.friendActions{display:flex;align-items:center;gap:12px;margin-top:22px}
+.friendActions button{height:42px;border-radius:7px;padding:0 16px;border:1px solid var(--line)}
+.friendActions #friendConfirm{flex:1;font-weight:700;color:#10130b;background:var(--lime)}
+.friendActions #friendConfirm:hover{background:#d4ff85}
+.friend #matchControls,.friend #caption,.friend #whichPlayer,.friend #swapParts,.friend #playMode,
+.friend .friendOther :is(.settings,.editBuild),.friend.placing #friendStatus{display:none!important}
+.friendWaiting{visibility:hidden}
+.friend .settings[inert]{opacity:.6}
+#friendBar{display:flex;align-items:center;gap:12px;white-space:nowrap}
+#friendGame{font:600 14px Barlow;color:#bcc6d5}
+#friendScore{font:italic 800 21px Race;text-transform:uppercase;word-spacing:3px}
+#friendScore span:first-child{color:#60b9ff}
+#friendScore span:last-child{color:#ff7277}
+#friendBar button{border:1px solid var(--line);border-radius:7px;padding:7px 12px;color:#d3dae2}
+#friendBar #friendInvite{color:var(--lime)}
+#friendStatus{position:absolute;bottom:2%;max-width:99%;border-radius:6px;padding:5px 10px;background:#10151de8;font:600 15px/1.25 Barlow;color:#e0e8f1;text-align:center;pointer-events:none}
+@media(max-width:1020px){
+ .friend .stadium-select{display:none}
+}
+@media(min-width:661px) and (max-width:860px){
+ .player .brand{font-size:0}
+ .player header{grid-template-columns:auto 1fr auto}
+ .player .matchBar{justify-self:center}
+}
+@media(max-width:660px){
+ #friendBar{width:100%;gap:6px;justify-content:space-between}
+ #friendGame{font-size:13px}
+ #friendScore{font-size:18px;word-spacing:1px}
+ #friendBar button{font-size:13px;padding:7px 9px}
+ #friendStatus{font-size:13px}
+ #opponent button{padding-inline:5px;min-width:32px}
+ .player .stadium-select select{padding-right:20px;padding-left:28px;font-size:14px}
+ .stadium-select .chev{right:3px}
+ .player #shuffle{width:30px}
+}
+@media(max-width:395px){
+ .player .stadium-select select{padding-left:5px;font-size:13px}
+ .player .stadium-select svg:not(.chev){display:none}
+ .player #matchControls,.player .matchBar{gap:4px}
+ #opponent button{padding-inline:4px;min-width:29px;font-size:12px}
+}
+#friendDialog .recordInfo{font-size:14px;color:#bdc6d3;line-height:1.4}
+#recentSeries summary{cursor:pointer;color:var(--lime);font-weight:600}
+#recentSeries div{max-height:150px;overflow:auto}
+#recentSeries a{display:block;padding:8px 0;color:white;border-bottom:1px solid var(--line)}
+#friendReview{color:var(--lime)}
+#instantReplay{position:absolute;bottom:4%;z-index:2;padding:9px 15px;color:var(--lime);background:#10151eec;border:1px solid #bfff3959;border-radius:7px;font:700 15px Barlow}
+#instantReplay:hover{background:#28351a}
+body:not(.player) #instantReplay,.placing #instantReplay,.friend #instantReplay{display:none}
+.replaying #state{color:#fff;background:#c42f44;padding:5px 10px;transform:skew(-7deg);border-radius:3px}
+.replaying #viewport{pointer-events:none}
+.replaying #speeds,.replaying #cameras{opacity:.5;pointer-events:none}
+.replaying #launch{font-size:clamp(16px,3vw,22px);white-space:nowrap}
+#gameHistory{width:min(590px,95vw);padding:22px;max-height:86svh;overflow:auto}
+#gameHistory header{display:flex;align-items:center;justify-content:space-between;background:transparent;height:auto;border:0;padding:0;position:static}
+#gameHistory h2{font:italic 900 32px Race;text-transform:uppercase;margin:0}
+#gameHistory select{background:#0e1318;color:white;padding:9px;width:100%;border:1px solid var(--line);border-radius:6px;font:600 15px Barlow}
+#gameHistory p{color:#b9c4d2;margin:8px 0 14px;font:500 15px/1.35 Barlow;overflow-wrap:anywhere}
+#gameHistory button{font:600 15px Barlow;border:1px solid #ffffff34;border-radius:6px;height:34px;padding:0 12px;margin-right:8px;color:white}
+#gameHistory .fileRow{display:flex;margin:14px 0}
+#gameHistory article{border-top:1px solid var(--line);padding:16px 0}
+#gameHistory article button:first-of-type{background:var(--lime);color:#101416}
+#gameHistory button:disabled{opacity:.45}

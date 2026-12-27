@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {configure,dt,make,ground,startBattle} from '../dist/physics.mjs'
+import {configure,dt,make,ground,startBattle,stepLock} from '../dist/physics.mjs'
 import {move,rigidModel,rackBody} from '../dist/rigid.mjs'
 import {rimImpulse,bodyPatch,rollPose} from '../dist/roll.mjs'
 import {coverContact} from '../dist/cover.mjs'
@@ -50,7 +50,7 @@ for(const inf of [false,true]){
  for(const tilt of [42,55,70,92,170]){
   const s=top({x:89,z:46,tilt,tiltDir:151,down:0,speed:0})
   const p=bodyPatch(s)
-  assert.ok(rimImpulse(s,p,null,.4)<1e-12)
+  assert.ok(rimImpulse(s,{...p,part:'gear'},null,.4)<1e-12)
   assert.ok(Math.abs(s.vy)<1e-9)
  }
  // A raised bit alone cannot clear a rail with the blade on the floor.
@@ -75,10 +75,10 @@ for(const inf of [false,true]){
  assert.ok(coverContact(flight,.1,[]))
  assert.equal(flight.out,'Outside')
  // A genuinely large lean has to ride the rim and can recover in play.
- const s=top({})
+ const s=top({speed:.55})
  let first=0,lowered=false
  for(let i=1;i<=12000&&!s.out;i++){
-  move(s,i*dt,[])
+  move(s,i*dt,[]);stepLock(s,i*dt,[])
   if(s.onRim&&!first){
    assert.ok(Math.acos(s.ny)>.84&&s.w>300)
    first=i
